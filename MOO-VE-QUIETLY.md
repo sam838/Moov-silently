@@ -1,0 +1,505 @@
+# Moo-ve Quietly — Project Brief & Build Guide
+
+> A daily, turn-based 3D stealth puzzle for Reddit. Bessie the cow sneaks into the farm at night to free her friends from their pens. Every friend she frees follows behind her in a line — and every cow in the line must stay out of the farmer's lantern light.
+
+This file is the single source of truth for the project. Keep it in the repo root and update it as decisions change. If you use an AI coding assistant in VS Code, point it at this file first.
+
+---
+
+## 1. Hackathon facts (Reddit's Game of the Day Hackathon)
+
+| Item | Detail |
+|---|---|
+| Deadline | **Tue Dec 8, 2026, 6:00 pm PT = Wed Dec 9, 9:00 am GMT+7** |
+| Target submit date | **Sun Dec 6** (leave 2 days of buffer) |
+| Judging | Dec 9 – Dec 16. Winners around Dec 17 |
+| Platform | Must be built with **Devvit Web** and run as an **Interactive Post** on Reddit |
+| Stage One | Pass/fail: fits the theme and uses Devvit properly |
+| Stage Two | Four equally weighted criteria: **Delightful UX, Polish, Reddit-y, Daily Content**. Ties are broken by Delightful UX first |
+
+### Required submission items
+- [ ] App listing link: `developers.reddit.com/apps/{app-name}`
+- [ ] Demo post in a **public subreddit with fewer than 200 members**, OR a private one with the `dr-admin-approve` app installed
+- [ ] Text description of features and how to play
+- [ ] **`README.md` in the app root** that explains the game and how to play
+- [ ] Demo video **under 1 minute** on YouTube/Vimeo (optional but treat as required — judges may judge from video and images only)
+- [ ] Optional: public repo link (we keep it private until judging ends)
+- [ ] Optional: Developer feedback survey (separate $200 prize)
+
+### Rules to respect
+- **Do not publish** the app for review. Upload and playtest only.
+- Use only assets we own or have licenses for (our Blender models, CC0 packs, code-generated sounds). No meme images, no copyrighted characters, no Reddit branding.
+- Avoid on-the-nose Reddit theming (karma, Snoo, upvotes as jokes).
+
+---
+
+## 2. Tech stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Platform | Devvit Web | Required |
+| Client | **Three.js + TypeScript + Vite** (Devvit Three.js starter) | Light, fast load inside Reddit, our prototype is already Three.js |
+| Server | **Hono** + TypeScript (comes with the starter; it is not Express) | API routes for daily puzzles, scores, leaderboards |
+| Storage | Devvit Redis | Leaderboards (sorted sets), streaks, user farms, counters |
+| Models | Blender → `.glb` | Our own low-poly characters and props |
+| Sound | Web Audio API (generated in code) | No licensing issues |
+| Analytics | Devvit Journeys | Listed as a stand-out item in the hackathon brief |
+
+> Godot stays an option for a future Steam/mobile version. For the hackathon, Three.js gives the smallest download and an official Devvit starter.
+
+### Setup
+Requires **Node 22**.
+
+```bash
+# Create the project from the Three.js starter (template short name confirmed: `threejs`).
+# Note: `npm create devvit` needs a browser login. This repo was scaffolded directly from
+# github.com/reddit/devvit-template-threejs instead, so just run `npm install` + `npm run login`.
+npm create devvit@latest --template=threejs
+
+npm run dev      # playtest live on Reddit in your test subreddit
+npm run build    # build client + server
+npm run deploy   # upload a new version (do NOT publish/launch)
+```
+
+Before the first run: create a private test subreddit for development (for example `r/moove_quietly_dev`).
+
+> Devvit docs change often. If a command or API here doesn't match, the official docs and the starter template win. Update this file when you find a difference.
+
+---
+
+## 3. Project structure (target)
+
+```
+/
+├─ MOO-VE-QUIETLY.md          ← this file
+├─ README.md                  ← required for submission (players + judges)
+├─ devvit.json                ← app config from the starter
+├─ src/
+│  ├─ shared/                 ← pure TypeScript, no DOM, no Three.js
+│  │  ├─ types.ts
+│  │  ├─ logic.ts             ← rules engine (step, caught, win)
+│  │  ├─ solver.ts            ← BFS solver: validates levels + computes par
+│  │  └─ levels/
+│  │     ├─ pool.json         ← hand-made daily farms
+│  │     └─ schedule.ts       ← which farms on which day
+│  ├─ client/
+│  │  ├─ main.ts              ← boot, screens, input
+│  │  ├─ scene/               ← Three.js world, camera, lights
+│  │  ├─ actors/              ← cow, farmer, dog (load .glb, animate)
+│  │  ├─ ui/                  ← HUD, cards, speech bubbles, hints
+│  │  ├─ audio.ts             ← Web Audio sound effects
+│  │  └─ api.ts               ← calls to /api/*
+│  └─ server/
+│     ├─ index.ts             ← Express routes
+│     ├─ daily.ts             ← today's puzzle, day number
+│     ├─ scores.ts            ← replay validation + leaderboards
+│     ├─ farms.ts             ← player-made farms
+│     └─ redisKeys.ts
+├─ public/models/             ← bessie.glb, daisy.glb, farmer.glb, dog.glb, hay.glb, ...
+├─ tools/
+│  ├─ blender/                ← modeling + export scripts
+│  └─ validate-levels.ts      ← runs solver on every level in pool.json
+└─ tests/
+   └─ logic.test.ts
+```
+
+**Golden rule:** all game rules live in `src/shared/logic.ts` and are used by **both** client and server. The server re-runs every submitted move list to verify scores, so the leaderboard can't be faked.
+
+---
+
+## 4. Game design
+
+### Core loop (one day)
+1. Open the post → see **Day N**, tonight's friends to rescue, your streak.
+2. Play **3 stages** (easy → medium → hard). Each stage: free the friend(s), reach the gate.
+3. End card: stars per stage, total moves, rank, streak, share button, "New farm in Xh Ym".
+4. Come back tomorrow.
+
+### Board
+- Grid, typically 7 columns × 9 rows (portrait-friendly).
+- Tile legend:
+
+| Char | Tile | Rules |
+|---|---|---|
+| `.` | Grass | Walkable |
+| `T` | Tall grass | Walkable. **Cows standing here are hidden**, even inside light |
+| `H` | Hay bale | Blocks movement **and** blocks light |
+| `#` | Fence | Blocks movement and light |
+| `S` | Start | Bessie starts here |
+| `P` | Pen | A friend waits here. Stepping in frees her |
+| `E` | Exit gate | Goal |
+
+### Turn order
+1. Player chooses **up / down / left / right / wait**.
+2. Invalid moves (into hay, fence, a follower, or a guard) do nothing and don't count.
+3. Bessie moves. The line follows (each cow takes the previous position of the one ahead).
+4. If Bessie stepped into a pen, that friend is freed and joins **at the front of the line**, on the tile Bessie just left. The rest of the line does not move this turn.
+5. **Caught check A:** any cow on a lit tile (current guard positions) and not on tall grass → caught. Any cow on a guard's tile → caught.
+6. Guards take one step along their patrol path (ping-pong back and forth).
+7. **Caught check B:** same check with the new guard positions.
+8. **Win:** Bessie on the exit and all friends freed.
+
+### Guards
+- **Farmer:** lantern lights `range` tiles straight ahead (usually 2–3). Faces the direction of his next step.
+- **Dog:** same rule, shorter range (usually 2).
+- Light stops at hay and fences.
+- Patrols are fixed and deterministic, so everyone gets the same puzzle.
+
+### Showing danger (important for fairness)
+- **Bright light** = tiles lit right now.
+- **Dim light** = tiles that will be lit after the guards move.
+- Both are deadly for the tile you're moving into. Teach this in stage 1.
+
+### Scoring
+- Score = number of turns (waits count).
+- Stars: **3★** at or under par, **2★** up to par + 4, **1★** otherwise.
+- Daily total = sum of the 3 stages. Leaderboard ranks by fewest total moves, then earliest finish time.
+- Par is computed by the solver, never by hand.
+
+### Controls
+- Phone: tap a glowing ring next to Bessie, or swipe.
+- Desktop: arrow keys / WASD, Space = wait, Z = undo, R = restart.
+- Buttons: Undo, Wait, Restart. Undo is unlimited (it's a puzzle, not a test of memory).
+
+---
+
+## 5. Rules engine (TypeScript starting point)
+
+Port of the working prototype. Keep it pure and deterministic.
+
+```ts
+// src/shared/types.ts
+export type Dir = 'up' | 'down' | 'left' | 'right' | 'wait';
+export type RC = [number, number]; // [row, col]
+
+export interface GuardDef { kind: 'farmer' | 'dog'; path: RC[]; range: number; }
+export interface LevelDef {
+  id: string;
+  name: string;
+  friends: string[];      // names, in pen order (top-left to bottom-right)
+  map: string[];          // rows of tile chars
+  guards: GuardDef[];
+  par?: number;           // filled in by the solver
+}
+export interface State {
+  b: RC;                  // Bessie
+  line: RC[];             // followers, front first
+  order: number[];        // pen index for each follower in `line`
+  freed: boolean[];
+  t: number;              // turn counter
+}
+export interface StepResult {
+  invalid?: boolean;
+  state?: State;
+  caught?: { by: 'farmer' | 'dog' | 'bump'; guard: number; cow: number } | null;
+  won?: boolean;
+  freedNow?: number;      // pen index freed this turn, or -1
+}
+```
+
+```ts
+// src/shared/logic.ts
+import { Dir, GuardDef, LevelDef, RC, State, StepResult } from './types';
+
+const DIRS: Record<Exclude<Dir, 'wait'>, RC> = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
+
+export interface Level extends LevelDef { rows: number; cols: number; start: RC; exit: RC; pens: RC[]; }
+
+export function makeLevel(def: LevelDef): Level {
+  let start: RC = [0, 0], exit: RC = [0, 0];
+  const pens: RC[] = [];
+  def.map.forEach((row, r) => [...row].forEach((ch, c) => {
+    if (ch === 'S') start = [r, c];
+    if (ch === 'E') exit = [r, c];
+    if (ch === 'P') pens.push([r, c]);
+  }));
+  return { ...def, rows: def.map.length, cols: def.map[0].length, start, exit, pens };
+}
+
+export const tileAt = (L: Level, r: number, c: number) =>
+  r < 0 || c < 0 || r >= L.rows || c >= L.cols ? '#' : L.map[r][c];
+const blocks = (ch: string) => ch === 'H' || ch === '#';
+const same = (a: RC, b: RC) => a[0] === b[0] && a[1] === b[1];
+
+export function guardAt(g: GuardDef, t: number): { pos: RC; face: RC } {
+  const n = g.path.length, period = 2 * (n - 1);
+  const idx = (m: number) => (m < n ? m : period - m);
+  const pos = g.path[idx(t % period)], nxt = g.path[idx((t + 1) % period)];
+  return { pos, face: [nxt[0] - pos[0], nxt[1] - pos[1]] };
+}
+
+export function litByGuard(L: Level, t: number): Set<string>[] {
+  return L.guards.map(g => {
+    const lit = new Set<string>();
+    const { pos, face } = guardAt(g, t);
+    for (let k = 1; k <= g.range; k++) {
+      const r = pos[0] + face[0] * k, c = pos[1] + face[1] * k;
+      if (blocks(tileAt(L, r, c))) break;
+      lit.add(`${r},${c}`);
+    }
+    return lit;
+  });
+}
+
+function caughtAt(L: Level, cows: RC[], t: number): StepResult['caught'] {
+  const lit = litByGuard(L, t);
+  for (let i = 0; i < cows.length; i++) {
+    const p = cows[i];
+    for (let gi = 0; gi < L.guards.length; gi++) {
+      if (same(guardAt(L.guards[gi], t).pos, p)) return { by: 'bump', guard: gi, cow: i };
+      if (lit[gi].has(`${p[0]},${p[1]}`) && tileAt(L, p[0], p[1]) !== 'T')
+        return { by: L.guards[gi].kind, guard: gi, cow: i };
+    }
+  }
+  return null;
+}
+
+export const initState = (L: Level): State =>
+  ({ b: [...L.start] as RC, line: [], order: [], freed: L.pens.map(() => false), t: 0 });
+
+export function step(L: Level, s: State, action: Dir): StepResult {
+  let b = s.b, line = s.line.map(p => [...p] as RC), order = [...s.order];
+  const freed = [...s.freed];
+  let freedNow = -1;
+
+  if (action !== 'wait') {
+    const d = DIRS[action], nb: RC = [b[0] + d[0], b[1] + d[1]];
+    if (blocks(tileAt(L, nb[0], nb[1]))) return { invalid: true };
+    if (line.some(p => same(p, nb))) return { invalid: true };
+    if (L.guards.some(g => same(guardAt(g, s.t).pos, nb))) return { invalid: true };
+    const pi = L.pens.findIndex((p, i) => !freed[i] && same(p, nb));
+    const newLine: RC[] = [[...b] as RC, ...line];
+    if (pi >= 0) { freed[pi] = true; order = [pi, ...order]; freedNow = pi; }
+    else newLine.pop();
+    line = newLine; b = nb;
+  }
+
+  const cows = [b, ...line];
+  const caught = caughtAt(L, cows, s.t) ?? caughtAt(L, cows, s.t + 1);
+  const won = !caught && same(b, L.exit) && freed.every(Boolean);
+  return { state: { b, line, order, freed, t: s.t + 1 }, caught, won, freedNow };
+}
+
+/** Server-side: replay a move list and return the verified result. */
+export function replay(L: Level, moves: Dir[]): { won: boolean; moves: number } {
+  let s = initState(L);
+  for (const m of moves) {
+    const r = step(L, s, m);
+    if (r.invalid) return { won: false, moves: 0 };
+    if (r.caught) return { won: false, moves: 0 };
+    s = r.state!;
+    if (r.won) return { won: true, moves: s.t };
+  }
+  return { won: false, moves: 0 };
+}
+```
+
+### Solver (must exist before making content)
+`src/shared/solver.ts`: breadth-first search over `(b, line, freed, t mod guardPeriod)`. Returns the shortest move list or `null`.
+- `tools/validate-levels.ts` runs it on every level in `pool.json`, writes `par`, and fails the build if any level is unsolvable. (`npm run validate-levels`; `npm run check-levels` is the read-only version used by `npm run deploy`.)
+- Stationary guards are allowed: a one-tile `path` plus an optional `face` (`up`/`down`/`left`/`right`, default `down`). This doesn't change any existing rule.
+- Also use it to reject player-made farms that can't be solved.
+- Guard period = least common multiple of all `2 × (pathLength − 1)`.
+
+### Prototype levels (verified solvable)
+
+```json
+[
+  { "id": "proto-1", "name": "Free Daisy", "friends": ["Daisy"], "par": 9,
+    "map": ["HH#E#HH","T.....T",".TT.TT.","...P...",".......","H.T.H.T",".......",".TT....","...S..."],
+    "guards": [{ "kind": "farmer", "range": 2,
+      "path": [[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[4,6]] }] },
+  { "id": "proto-2", "name": "Night Shift", "friends": ["Clover"], "par": 16,
+    "map": ["##E####","..T....","H.T.H..","...P..H","T......","..H.TT.",".......","TT.H...","....S.."],
+    "guards": [
+      { "kind": "farmer", "range": 3, "path": [[1,1],[2,1],[3,1],[4,1],[5,1],[6,1]] },
+      { "kind": "dog", "range": 2, "path": [[6,2],[6,3],[6,4],[6,5],[6,6]] } ] },
+  { "id": "proto-3", "name": "Big Rescue", "friends": ["Rosie","Mabel"], "par": 28,
+    "map": ["###E###","P.T....",".HT.H.T",".......","TT.H..P",".......",".H.TT.H",".......","T..S..T"],
+    "guards": [
+      { "kind": "farmer", "range": 3, "path": [[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[3,6]] },
+      { "kind": "dog", "range": 2, "path": [[5,0],[5,1],[5,2],[5,3],[5,4],[5,5]] } ] }
+]
+```
+
+### Level design guidelines
+- Stage 1: one guard, one friend, par 8–12. Must need at least one Wait.
+- Stage 2: two guards or a longer patrol, par 12–18.
+- Stage 3: two friends (longer line), par 20–30.
+- Every stage should have one "aha" moment (hide the whole line in tall grass, use hay to block light, wait for the dog to turn).
+- Make **at least 30 days × 3 stages = 90 levels** before submission. Build a simple in-game editor first, then use it.
+
+---
+
+## 6. Daily content system
+
+- `dayNumber = floor((now_UTC − LAUNCH_DATE_UTC) / 1 day) + 1`. Everyone worldwide gets the same farm on the same UTC day.
+- `schedule.ts` maps day → 3 level ids. When the hand-made pool runs out, pull the top-voted player farms.
+- Each day has flavor text: tonight's friend names, the farmer's silly excuse ("BBQ Sunday", "Cheese festival", "Selling cows on the internet").
+- Start screen shows **Day N**, date, friends to rescue, streak.
+- End screen shows a countdown to the next farm.
+- Optional: a weekly story (Monday a pig is captured, Tuesday a goat...).
+
+---
+
+## 7. Server API (Hono routes)
+
+Verify each Devvit capability (Redis commands, user context, comment/flair APIs) against the current docs before relying on it.
+
+| Route | Purpose |
+|---|---|
+| `GET /api/init` | User info, today's day number, today's 3 level defs, user's progress + streak |
+| `POST /api/stage-complete` | Body: `{ day, stage, moves: Dir[] }`. Server runs `replay()`. Stores best result. Returns stars + rank |
+| `GET /api/leaderboard?day=N` | Top 10 + the user's rank (for today and for the subreddit) |
+| `GET /api/herd` | Community counter: cows freed today / all time |
+| `POST /api/share-route` | Posts a comment with the player's result summary and a route string (see §8) |
+| `POST /api/farms` | Submit a player-made farm. Server runs the solver; rejects unsolvable or trivial farms |
+| `GET /api/farms/top` | Best player farms (votes) |
+| `POST /api/farms/:id/vote` | Upvote a player farm |
+
+### Redis key plan
+
+| Key | Type | Contents |
+|---|---|---|
+| `lb:day:{N}` | sorted set | member = userId, score = totalMoves × 1e6 + secondsSinceDayStart |
+| `progress:{userId}:{N}` | hash | best moves per stage, stars |
+| `streak:{userId}` | hash | `current`, `best`, `lastDay` |
+| `herd:day:{N}` / `herd:total` | counter | cows freed |
+| `farm:{id}` | hash/json | player farm def, author, par, created |
+| `farms:top` | sorted set | farm id by votes |
+
+Streak rule: finishing all 3 stages on day N sets `current = lastDay === N−1 ? current+1 : 1`.
+
+---
+
+## 8. Reddit-y features (our weakest criterion — prioritize)
+
+1. **Shared daily farm + leaderboard** for the subreddit.
+2. **Share your route** button → comment like: *"Day 12 — 41 moves ⭐⭐⭐⭐⭐⭐⭐ — I am grass."* Players compare routes and argue in comments.
+3. **Herd counter:** "The community freed 12,402 cows today." Everyone contributes to one goal.
+4. **Flair** for top players (e.g. "Ghost Cow", "Master Sneak") — check the Devvit flair API and moderator permissions.
+5. **Player-made farms:** an editor; best farms become future daily stages with credit to the creator.
+6. **Caption the fail:** when caught, show a freeze-frame card players can caption and share.
+7. **Streaks** with a flame icon on the start screen.
+8. **Devvit Journeys** (see §11).
+
+---
+
+## 9. Humor & personality (Delightful UX)
+
+Already proven in the prototype. Keep and expand:
+- **Speech bubbles** above characters (HTML overlay positioned by projecting 3D positions).
+  - Bessie at stage start: "Operation Moo-ve Quietly. Begin." / in tall grass: "I am grass." "Act natural." / on wait: "*holds breath*" / on undo: "That didn't happen."
+  - Farmer: silly excuse at stage start, idle "*yawn*", "Did I leave the oven on?"
+  - Dog: "sniff sniff". Penned friend: "Psst! Over here!"
+  - Freed friend: "Took you long enough. I've been in here since Tuesday."
+  - Line idle: "*chews loudly*", "Are we there yet?", "Achoo!"
+- **Getting caught must be funny, not frustrating:** farmer jumps with "!", yells "…Is that a cow?", Bessie rears up and says "I'm a statue." Then a card with Undo (primary) and Restart.
+- **Disguises:** fake mustache unlocked after first clear ("It fools nobody. Bessie wears it anyway."). More unlocks: scarecrow hat, bush costume, sunglasses.
+- **Sounds (Web Audio, no files):** tiptoe + tiny cowbell jingle per step, moo on rescue, alarm sting / woof when caught, victory jingle. Mute button.
+- Don't use real meme images or Reddit-themed jokes. Make our own running jokes.
+
+---
+
+## 10. Screens & UX
+
+1. **Start screen:** title, Day N, tonight's friends, farmer's excuse, streak, "Start sneaking".
+2. **First-time onboarding:** no wall of text. Stage 1 teaches with short contextual hints:
+   - "Tap a glowing ring next to Bessie to move."
+   - "Bright light is where they look now. Dim light is where they look next. Avoid both."
+   - "Need the farmer to pass first? Tap Wait."
+   - "Daisy is following you. Keep her out of the light too."
+3. **Play screen:** HUD (stage x/3, name, moves, par), board, hint line, Undo / Wait / Restart.
+4. **Caught card:** funny line, Undo last move, Restart stage.
+5. **Stage clear card:** stars, moves, best, Next stage.
+6. **Day result card:** total stars, rank, streak, herd counter, Share route, countdown to tomorrow.
+7. **Farm editor** (week 3): paint tiles, place guards and paths, test-play, submit.
+
+Layout: portrait-first, works in landscape (camera pulls back to show the whole farm). Respect safe areas. Buttons at least 44 px tall.
+
+---
+
+## 11. Devvit Journeys (analytics)
+
+- Client SDK: `@devvit/analytics/client/reddit` → `telemetry`. Server: `@devvit/analytics/server/reddit` → `createTelemetryRouter()`.
+- Send progress events at meaningful moments (not on touchstart or views): stage started, stage cleared, caught, day completed, route shared.
+- Journey maps must be **reviewed and approved** and apps need **allowlisting**. If responses say "not allowlisted", ask the Devvit team on Discord early (week 2).
+
+---
+
+## 12. Art & performance
+
+- Models from Blender (low-poly, flat colors, soft bevels). Export `.glb` with modifiers applied, no lights.
+- Characters: Bessie (white, black spots, cowbell, angry eyebrows), friends in different colors, farmer (straw hat, mustache, lantern), dog.
+- Props: tall grass tuft, hay bale, fence, pen, gate, trees, barn.
+- Animations (simple, code-driven is fine): hop on move, tiptoe bob, farmer sway, friends chewing, pen fence dropping when freed.
+- Night look: dark blue sky, moonlight, warm lantern point light, fireflies.
+- **Performance budget:** total download under ~5 MB, cap pixel ratio at 2, one shadow-casting light, merge or instance repeated props (grass blades, trees). Test on a mid-range phone inside the Reddit app.
+
+---
+
+## 13. Milestones (today = Thu Nov 12)
+
+| Week | Dates | Goal | Done when |
+|---|---|---|---|
+| 1 | Nov 12 – 18 | **Runs on Reddit** | Starter deployed to the test subreddit; prototype ported to TS; one stage playable inside a Reddit post on phone + desktop |
+| 2 | Nov 19 – 25 | **Full daily game** | Shared logic + solver + validator; 3 stages/day from schedule; server routes for init, stage-complete (replay check), leaderboard, streak; Blender models loaded; Journeys allowlist requested |
+| 3 | Nov 26 – Dec 2 | **Reddit-y + content** | Share route comment, herd counter, flair, farm editor + submit/vote; 90 levels made and validated; humor + sounds complete |
+| 4 | Dec 3 – 6 | **Polish + submit** | Bug bash on real phones; loading speed; README; 1-minute video; screenshots; Devpost description; demo subreddit set up; **submit Dec 6** |
+| Buffer | Dec 7 – 8 | Fixes only | No new features |
+
+---
+
+## 14. Polish checklist
+
+- [ ] First 10 seconds: player knows what to do without reading more than one line
+- [ ] Fits the viewport on phone (portrait) and desktop (landscape); no page scrolling
+- [ ] Loads fast in the Reddit app; shows a friendly loading state
+- [ ] Every invalid tap gives feedback (bump sound + tiny nudge)
+- [ ] Caught moment is funny every time; Undo is one tap away
+- [ ] No console errors; no stuck states after undo/restart
+- [ ] Text readable with good contrast; buttons ≥ 44 px
+- [ ] Sound off by default until first tap; mute remembered
+- [ ] Leaderboard can't be spoofed (server replay)
+- [ ] Daily rollover works at 00:00 UTC (test by faking the date)
+- [ ] All assets are ours or licensed; credits listed in README
+
+---
+
+## 15. Submission kit
+
+### README.md (required) — outline
+1. One-line pitch + screenshot
+2. How to play (controls, rules, stars)
+3. Daily system (Day N, 3 stages, streaks, leaderboard)
+4. Community features (share route, herd counter, player farms, flair)
+5. Tech (Devvit Web, Three.js, Redis, Journeys) and how to run it
+6. Credits and asset licenses
+
+### 1-minute video plan
+| Time | Shot |
+|---|---|
+| 0:00 – 0:05 | Hook: farmer with lantern, Bessie in tall grass: "I am grass." |
+| 0:05 – 0:20 | Stage 1: tapping, light, Wait, freeing Daisy, the line following |
+| 0:20 – 0:30 | Getting caught: "…Is that a cow?" / "I'm a statue." → Undo |
+| 0:30 – 0:42 | Stage 3: two friends, hiding the whole line in tall grass |
+| 0:42 – 0:52 | Day result: stars, leaderboard, streak, herd counter, Share route → comment appears |
+| 0:52 – 0:60 | Farm editor + "New farm every day" + title card |
+
+### Devpost description — outline
+Inspiration · What it does · How we built it · Challenges · Accomplishments · What we learned · What's next. Mention openly: *"Inspired by turn-based stealth puzzles, with a growing line of rescued cows and a new farm every day."*
+
+### Demo subreddit
+- Fewer than 200 members. Public at submission, or private with `dr-admin-approve` installed.
+- Pin a post with the game running and a short "How to play" comment.
+
+---
+
+## 16. Notes for AI coding assistants
+
+- Read this file first. Ask before changing game rules in §4.
+- Keep `src/shared/` free of DOM, Three.js, and Devvit imports so it runs in tests, the client, and the server.
+- Every rules change must keep the prototype levels' par values correct (run `tools/validate-levels.ts`).
+- Write unit tests for `step()`, `replay()`, and the solver.
+- Prefer small, working increments that can be deployed with `npm run dev` and tested on Reddit the same day.
+- Never add copyrighted images, memes, music, or Reddit logos.

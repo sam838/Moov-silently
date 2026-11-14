@@ -1,0 +1,69 @@
+// Level pool access + runtime validation of level JSON (also used for player-made farms later).
+import poolJson from './pool.json';
+import type { GuardDef, LevelDef, MoveDir, RC } from '../types';
+
+const TILE_CHARS = new Set(['.', 'T', 'H', '#', 'S', 'P', 'E']);
+const MOVE_DIRS: readonly MoveDir[] = ['up', 'down', 'left', 'right'];
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
+function parseRC(v: unknown): RC {
+  if (!Array.isArray(v) || v.length !== 2) throw new Error('bad [row,col]');
+  const [r, c] = v;
+  if (!Number.isInteger(r) || !Number.isInteger(c)) throw new Error('bad [row,col]');
+  return [Number(r), Number(c)];
+}
+
+function parseGuard(v: unknown): GuardDef {
+  if (!isObj(v)) throw new Error('bad guard');
+  const kind = v.kind;
+  if (kind !== 'farmer' && kind !== 'dog') throw new Error('bad guard kind');
+  const range = v.range;
+  if (typeof range !== 'number' || !Number.isInteger(range) || range < 0 || range > 9) {
+    throw new Error('bad guard range');
+  }
+  if (!Array.isArray(v.path) || v.path.length === 0) throw new Error('bad guard path');
+  const path = v.path.map(parseRC);
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const b = path[i];
+    if (!a || !b || Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) !== 1) {
+      throw new Error('guard path must move one tile at a time');
+    }
+  }
+  const g: GuardDef = { kind, range, path };
+  const face = MOVE_DIRS.find((d) => d === v.face);
+  if (face) g.face = face;
+  return g;
+}
+
+/** Validate unknown JSON into a LevelDef. Throws on anything malformed. */
+export function parseLevelDef(v: unknown): LevelDef {
+  if (!isObj(v)) throw new Error('level must be an object');
+  const { id, name } = v;
+  if (typeof id !== 'string' || typeof name !== 'string') throw new Error('level needs id and name');
+  if (!Array.isArray(v.map) || v.map.length < 3) throw new Error('bad map');
+  const map = v.map.map((row) => {
+    if (typeof row !== 'string') throw new Error('map rows must be strings');
+    for (const ch of row) if (!TILE_CHARS.has(ch)) throw new Error(`bad tile '${ch}'`);
+    return row;
+  });
+  const cols = map[0]?.length ?? 0;
+  if (map.some((r) => r.length !== cols)) throw new Error('map rows must have equal length');
+  const all = map.join('');
+  const count = (ch: string) => [...all].filter((c) => c === ch).length;
+  if (count('S') !== 1 || count('E') !== 1) throw new Error('map needs exactly one S and one E');
+  const friends = Array.isArray(v.friends) ? v.friends.map(String) : [];
+  if (friends.length !== count('P')) throw new Error('one friend name per pen');
+  if (!Array.isArray(v.guards)) throw new Error('bad guards');
+  const guards = v.guards.map(parseGuard);
+  const def: LevelDef = { id, name, friends, map, guards };
+  if (typeof v.par === 'number') def.par = v.par;
+  return def;
+}
+
+export const POOL: readonly LevelDef[] = poolJson.map(parseLevelDef);
+
+export function levelById(id: string): LevelDef | undefined {
+  return POOL.find((l) => l.id === id);
+}

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0, viewport-fit=cover"
+    />
+    <title>Moo-ve Quietly</title>
+    <link rel="stylesheet" type="text/css" href="game.css" />
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <div id="bubbles" class="bubble-layer" aria-live="polite"></div>
+
+    <header id="hud" class="hud hidden">
+      <button id="btn-menu" class="icon-btn" aria-label="Back to start">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+      </button>
+      <div class="hud-left">
+        <div class="hud-stage" id="hud-stage">Stage 1/3</div>
+        <div class="hud-name" id="hud-name"></div>
+      </div>
+      <div class="hud-right">
+        <div class="hud-moves"><span id="hud-moves">0</span> <small>moves</small></div>
+        <div class="hud-par" id="hud-par"></div>
+      </div>
+    </header>
+
+    <button id="mute" class="icon-btn mute" aria-label="Mute" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="spk" d="M4 9h4l5-4v14l-5-4H4z" />
+        <path class="wave" d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" />
+        <path class="x" d="M16 9l6 6M22 9l-6 6" />
+      </svg>
+    </button>
+
+    <div id="hint" class="hint hidden" role="status"></div>
+
+    <nav id="controls" class="controls hidden">
+      <button id="btn-undo" class="ctl">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 010 12h-3" /></svg>
+        <span>Undo</span>
+      </button>
+      <button id="btn-wait" class="ctl wait">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2.5M10 2h4" /></svg>
+        <span>Wait</span>
+      </button>
+      <button id="btn-restart" class="ctl">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 11-2.34-5.66" /><path d="M20 4v5h-5" /></svg>
+        <span>Restart</span>
+      </button>
+    </nav>
+
+    <section id="card" class="card-wrap hidden" aria-modal="true" role="dialog">
+      <div class="card" id="card-body"></div>
+    </section>
+
+    <div id="loading" class="loading">
+      <div class="loading-inner">
+        <div class="moon"></div>
+        <p>Tiptoeing to the farm…</p>
+      </div>
+    </div>
+
+    <script type="module" src="game.ts"></script>
+  </body>
+</html>

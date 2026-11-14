@@ -1,0 +1,325 @@
+// Code-built low-poly characters and props. Placeholders until the Blender .glb models land (plan: Nov 22).
+// Every model faces +Z and stands on y = 0. One tile = 1 unit.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const mats = new Map<string, THREE.MeshStandardMaterial>();
+export function mat(color: number, opts: { emissive?: number; rough?: number } = {}): THREE.MeshStandardMaterial {
+  const k = `${color}|${opts.emissive ?? 0}|${opts.rough ?? 0.85}`;
+  let m = mats.get(k);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({
+      color,
+      roughness: opts.rough ?? 0.85,
+      metalness: 0,
+      emissive: opts.emissive ?? 0,
+      emissiveIntensity: opts.emissive ? 1 : 0,
+    });
+    mats.set(k, m);
+  }
+  return m;
+}
+
+const geoCache = new Map<string, THREE.BufferGeometry>();
+function cached<T extends THREE.BufferGeometry>(k: string, make: () => T): THREE.BufferGeometry {
+  let g = geoCache.get(k);
+  if (!g) {
+    g = make();
+    geoCache.set(k, g);
+  }
+  return g;
+}
+export const rbox = (w: number, h: number, d: number, r = 0.05) =>
+  cached(`rb${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r));
+const sphere = (r: number) => cached(`sp${r}`, () => new THREE.SphereGeometry(r, 12, 8));
+const cyl = (rt: number, rb: number, h: number, seg = 10) =>
+  cached(`cy${rt},${rb},${h},${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg));
+const cone = (r: number, h: number, seg = 8) => cached(`co${r},${h},${seg}`, () => new THREE.ConeGeometry(r, h, seg));
+
+function mesh(g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, shadow = true): THREE.Mesh {
+  const o = new THREE.Mesh(g, m);
+  o.position.set(x, y, z);
+  o.castShadow = shadow;
+  return o;
+}
+
+export type CowLook = { body: number; spots: number | null; snout: number; angry?: boolean; bell?: boolean };
+
+export const COW_LOOKS: Record<string, CowLook> = {
+  Bessie: { body: 0xf4f1ea, spots: 0x1d1d1f, snout: 0xf2a7b4, angry: true, bell: true },
+  Daisy: { body: 0xb9733f, spots: 0xf4efe6, snout: 0xf2a7b4 },
+  Clover: { body: 0x8d8f99, spots: 0x3b3c44, snout: 0xe79aa8 },
+  Rosie: { body: 0xd99a6c, spots: null, snout: 0xf5b2bd },
+  Mabel: { body: 0x3b2a22, spots: 0xf4efe6, snout: 0xd99aa5 },
+};
+const FALLBACK_LOOKS: CowLook[] = [
+  { body: 0xc98a52, spots: 0xf4efe6, snout: 0xf2a7b4 },
+  { body: 0x6d4c3d, spots: null, snout: 0xe7a1ac },
+  { body: 0xe8d9b5, spots: 0x8a5a3c, snout: 0xf2a7b4 },
+];
+export function lookFor(name: string, i: number): CowLook {
+  return COW_LOOKS[name] ?? FALLBACK_LOOKS[i % FALLBACK_LOOKS.length] ?? FALLBACK_LOOKS[0]!;
+}
+
+/** Returns a group whose child named "rig" can be bobbed/rotated for animation. */
+export function makeCow(look: CowLook): THREE.Group {
+  const root = new THREE.Group();
+  const rig = new THREE.Group();
+  rig.name = 'rig';
+  root.add(rig);
+  const body = mat(look.body);
+  const dark = mat(0x2b2523);
+  // legs
+  for (const [x, z] of [
+    [-0.13, 0.17],
+    [0.13, 0.17],
+    [-0.13, -0.17],
+    [0.13, -0.17],
+  ] as const) {
+    rig.add(mesh(cyl(0.055, 0.055, 0.2, 8), body, x, 0.12, z));
+    rig.add(mesh(cyl(0.058, 0.058, 0.05, 8), dark, x, 0.025, z));
+  }
+  rig.add(mesh(rbox(0.38, 0.3, 0.58, 0.1), body, 0, 0.36, 0));
+  if (look.spots !== null) {
+    const sm = mat(look.spots);
+    const s1 = mesh(sphere(0.11), sm, 0.16, 0.4, -0.08);
+    s1.scale.set(0.35, 0.9, 1.1);
+    const s2 = mesh(sphere(0.08), sm, -0.17, 0.33, 0.1);
+    s2.scale.set(0.35, 1, 1);
+    const s3 = mesh(sphere(0.09), sm, 0.02, 0.5, -0.16);
+    s3.scale.set(1.1, 0.3, 1);
+    rig.add(s1, s2, s3);
+  }
+  // tail
+  const tail = mesh(cyl(0.015, 0.015, 0.22, 5), body, 0, 0.36, -0.3);
+  tail.rotation.x = 0.5;
+  rig.add(tail);
+  // head
+  const head = new THREE.Group();
+  head.position.set(0, 0.52, 0.3);
+  head.name = 'head';
+  rig.add(head);
+  head.add(mesh(rbox(0.3, 0.26, 0.24, 0.08), body, 0, 0, 0));
+  head.add(mesh(rbox(0.26, 0.15, 0.12, 0.06), mat(look.snout), 0, -0.06, 0.15));
+  const nostril = mat(0x7a3b48);
+  head.add(mesh(sphere(0.022), nostril, -0.05, -0.04, 0.215, false));
+  head.add(mesh(sphere(0.022), nostril, 0.05, -0.04, 0.215, false));
+  const white = mat(0xffffff, { rough: 0.4 });
+  const black = mat(0x111111, { rough: 0.3 });
+  for (const x of [-0.08, 0.08]) {
+    head.add(mesh(sphere(0.045), white, x, 0.07, 0.11, false));
+    head.add(mesh(sphere(0.024), black, x, 0.07, 0.15, false));
+  }
+  if (look.angry) {
+    for (const s of [-1, 1]) {
+      const brow = mesh(rbox(0.09, 0.022, 0.02, 0.008), black, s * 0.08, 0.135, 0.13, false);
+      brow.rotation.z = s * -0.35;
+      head.add(brow);
+    }
+  }
+  const horn = mat(0xefe6cf);
+  for (const s of [-1, 1]) {
+    const h = mesh(cone(0.03, 0.12, 6), horn, s * 0.11, 0.17, -0.02);
+    h.rotation.z = s * -0.35;
+    head.add(h);
+    const ear = mesh(rbox(0.11, 0.05, 0.07, 0.02), body, s * 0.19, 0.06, -0.03);
+    ear.rotation.z = s * -0.3;
+    head.add(ear);
+  }
+  if (look.bell) {
+    const bell = mesh(sphere(0.045), mat(0xd9a520, { rough: 0.35 }), 0, 0.37, 0.33);
+    rig.add(bell);
+  }
+  return root;
+}
+
+export function makeFarmer(): THREE.Group {
+  const root = new THREE.Group();
+  const rig = new THREE.Group();
+  rig.name = 'rig';
+  root.add(rig);
+  const skin = mat(0xe7b48f);
+  const shirt = mat(0xc0392b);
+  const pants = mat(0x34507a);
+  const boots = mat(0x3a2a1f);
+  for (const x of [-0.08, 0.08]) {
+    rig.add(mesh(cyl(0.06, 0.06, 0.28, 8), pants, x, 0.16, 0));
+    rig.add(mesh(rbox(0.11, 0.06, 0.16, 0.02), boots, x, 0.03, 0.02));
+  }
+  rig.add(mesh(rbox(0.3, 0.32, 0.22, 0.08), shirt, 0, 0.45, 0));
+  rig.add(mesh(rbox(0.31, 0.12, 0.23, 0.04), pants, 0, 0.33, 0));
+  // arms
+  rig.add(mesh(cyl(0.045, 0.045, 0.26, 6), shirt, -0.19, 0.44, 0));
+  const armR = mesh(cyl(0.045, 0.045, 0.26, 6), shirt, 0.17, 0.46, 0.1);
+  armR.rotation.x = -1.1;
+  rig.add(armR);
+  // head
+  rig.add(mesh(sphere(0.14), skin, 0, 0.74, 0));
+  rig.add(mesh(sphere(0.04), skin, 0, 0.73, 0.14, false));
+  const stache = mesh(rbox(0.16, 0.035, 0.04, 0.015), mat(0x5a3a22), 0, 0.69, 0.13, false);
+  rig.add(stache);
+  const black = mat(0x111111, { rough: 0.3 });
+  rig.add(mesh(sphere(0.02), black, -0.05, 0.78, 0.125, false));
+  rig.add(mesh(sphere(0.02), black, 0.05, 0.78, 0.125, false));
+  // straw hat
+  const straw = mat(0xe2c26b);
+  rig.add(mesh(cyl(0.27, 0.27, 0.025, 16), straw, 0, 0.85, 0));
+  rig.add(mesh(cyl(0.13, 0.15, 0.12, 12), straw, 0, 0.92, 0));
+  rig.add(mesh(cyl(0.151, 0.151, 0.03, 12), mat(0xc0392b), 0, 0.885, 0));
+  // lantern
+  const lantern = new THREE.Group();
+  lantern.name = 'lantern';
+  lantern.position.set(0.2, 0.36, 0.28);
+  lantern.add(mesh(cyl(0.05, 0.05, 0.1, 6), mat(0xffd27a, { emissive: 0xffb43a }), 0, 0, 0, false));
+  lantern.add(mesh(cyl(0.06, 0.06, 0.02, 6), mat(0x333333), 0, 0.06, 0));
+  lantern.add(mesh(cyl(0.06, 0.06, 0.02, 6), mat(0x333333), 0, -0.06, 0));
+  rig.add(lantern);
+  return root;
+}
+
+export function makeDog(): THREE.Group {
+  const root = new THREE.Group();
+  const rig = new THREE.Group();
+  rig.name = 'rig';
+  root.add(rig);
+  const fur = mat(0x9c6b3f);
+  const dark = mat(0x4a3020);
+  const light = mat(0xe8d2b0);
+  for (const [x, z] of [
+    [-0.08, 0.12],
+    [0.08, 0.12],
+    [-0.08, -0.12],
+    [0.08, -0.12],
+  ] as const) {
+    rig.add(mesh(cyl(0.035, 0.035, 0.14, 6), fur, x, 0.07, z));
+  }
+  rig.add(mesh(rbox(0.22, 0.18, 0.4, 0.07), fur, 0, 0.22, 0));
+  rig.add(mesh(rbox(0.16, 0.08, 0.2, 0.04), light, 0, 0.15, 0.04));
+  const tail = mesh(cyl(0.02, 0.03, 0.16, 5), fur, 0, 0.32, -0.22);
+  tail.rotation.x = -0.7;
+  tail.name = 'tail';
+  rig.add(tail);
+  const head = new THREE.Group();
+  head.position.set(0, 0.36, 0.22);
+  rig.add(head);
+  head.add(mesh(rbox(0.2, 0.18, 0.18, 0.06), fur, 0, 0, 0));
+  head.add(mesh(rbox(0.12, 0.09, 0.12, 0.04), light, 0, -0.04, 0.12));
+  head.add(mesh(sphere(0.03), mat(0x111111, { rough: 0.3 }), 0, -0.01, 0.19, false));
+  const black = mat(0x111111, { rough: 0.3 });
+  head.add(mesh(sphere(0.02), black, -0.05, 0.04, 0.09, false));
+  head.add(mesh(sphere(0.02), black, 0.05, 0.04, 0.09, false));
+  for (const s of [-1, 1]) {
+    const ear = mesh(rbox(0.06, 0.12, 0.04, 0.02), dark, s * 0.1, 0.03, -0.02);
+    ear.rotation.z = s * 0.25;
+    head.add(ear);
+  }
+  // collar light (the dog "looks" with a little flashlight collar)
+  head.add(mesh(cyl(0.11, 0.11, 0.03, 10), mat(0x2e86de), 0, -0.1, -0.02));
+  return root;
+}
+
+export function makeHay(): THREE.Group {
+  const g = new THREE.Group();
+  const hay = mat(0xe0b94f);
+  const band = mat(0xb88d2c);
+  const roll = mesh(cyl(0.33, 0.33, 0.7, 14), hay, 0, 0.34, 0);
+  roll.rotation.z = Math.PI / 2;
+  roll.receiveShadow = true;
+  g.add(roll);
+  for (const x of [-0.18, 0.18]) {
+    const b = mesh(cyl(0.335, 0.335, 0.05, 14), band, x, 0.34, 0);
+    b.rotation.z = Math.PI / 2;
+    g.add(b);
+  }
+  g.rotation.y = (Math.random() - 0.5) * 0.3;
+  return g;
+}
+
+export function makeFence(): THREE.Group {
+  const g = new THREE.Group();
+  const wood = mat(0x7a5232);
+  for (const x of [-0.42, 0, 0.42]) g.add(mesh(rbox(0.08, 0.5, 0.08, 0.02), wood, x, 0.25, 0));
+  for (const y of [0.18, 0.38]) g.add(mesh(rbox(0.96, 0.06, 0.04, 0.015), wood, 0, y, 0));
+  return g;
+}
+
+/** Four-sided little pen. Named child "rails" drops into the ground when the friend is freed. */
+export function makePen(): THREE.Group {
+  const g = new THREE.Group();
+  const rails = new THREE.Group();
+  rails.name = 'rails';
+  g.add(rails);
+  const wood = mat(0xa0683b);
+  const h = 0.36;
+  for (const [x, z] of [
+    [-0.4, -0.4],
+    [0.4, -0.4],
+    [-0.4, 0.4],
+    [0.4, 0.4],
+  ] as const) {
+    rails.add(mesh(rbox(0.07, h + 0.06, 0.07, 0.02), wood, x, (h + 0.06) / 2, z));
+  }
+  for (const y of [0.14, 0.3]) {
+    rails.add(mesh(rbox(0.8, 0.045, 0.035, 0.012), wood, 0, y, -0.4));
+    rails.add(mesh(rbox(0.8, 0.045, 0.035, 0.012), wood, 0, y, 0.4));
+    rails.add(mesh(rbox(0.035, 0.045, 0.8, 0.012), wood, -0.4, y, 0));
+    rails.add(mesh(rbox(0.035, 0.045, 0.8, 0.012), wood, 0.4, y, 0));
+  }
+  return g;
+}
+
+export function makeGate(): THREE.Group {
+  const g = new THREE.Group();
+  const wood = mat(0x6b4a2e);
+  g.add(mesh(rbox(0.09, 0.95, 0.09, 0.02), wood, -0.45, 0.47, -0.3));
+  g.add(mesh(rbox(0.09, 0.95, 0.09, 0.02), wood, 0.45, 0.47, -0.3));
+  g.add(mesh(rbox(1.05, 0.09, 0.1, 0.02), wood, 0, 0.92, -0.3));
+  const ring = new THREE.Mesh(
+    cached('exitring', () => new THREE.RingGeometry(0.26, 0.34, 32)),
+    new THREE.MeshBasicMaterial({ color: 0xfff6d8, transparent: true, opacity: 0.85 })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.02;
+  ring.name = 'ring';
+  g.add(ring);
+  return g;
+}
+
+export function makeTree(scale = 1): THREE.Group {
+  const g = new THREE.Group();
+  g.add(mesh(cyl(0.08, 0.1, 0.4, 6), mat(0x4a3324), 0, 0.2, 0));
+  const leaf = mat(0x1f4d3a);
+  g.add(mesh(cone(0.55, 0.9, 7), leaf, 0, 0.75, 0));
+  g.add(mesh(cone(0.42, 0.75, 7), leaf, 0, 1.15, 0));
+  g.add(mesh(cone(0.28, 0.6, 7), leaf, 0, 1.5, 0));
+  g.scale.setScalar(scale);
+  return g;
+}
+
+export function makeBarn(): THREE.Group {
+  const g = new THREE.Group();
+  const red = mat(0x7d2027);
+  g.add(mesh(rbox(2.4, 1.6, 2, 0.04), red, 0, 0.8, 0));
+  const roof = mat(0x4a1418);
+  const r1 = mesh(rbox(1.5, 0.08, 2.2, 0.02), roof, -0.62, 1.95, 0);
+  r1.rotation.z = 0.62;
+  const r2 = mesh(rbox(1.5, 0.08, 2.2, 0.02), roof, 0.62, 1.95, 0);
+  r2.rotation.z = -0.62;
+  g.add(r1, r2);
+  const gable = new THREE.Mesh(
+    cached('gable', () => {
+      const s = new THREE.Shape();
+      s.moveTo(-1.2, 0);
+      s.lineTo(1.2, 0);
+      s.lineTo(0, 0.85);
+      s.closePath();
+      return new THREE.ExtrudeGeometry(s, { depth: 1.96, bevelEnabled: false });
+    }),
+    red
+  );
+  gable.position.set(0, 1.6, -0.98);
+  g.add(gable);
+  g.add(mesh(rbox(0.8, 1.0, 0.05, 0.01), mat(0x3d1013), 0, 0.5, 1.01));
+  g.add(mesh(rbox(0.35, 0.35, 0.05, 0.01), mat(0xffd37a, { emissive: 0xffb347 }), 0.75, 1.15, 1.01, false));
+  return g;
+}

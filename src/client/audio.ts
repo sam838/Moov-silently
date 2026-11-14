@@ -1,0 +1,148 @@
+// Web Audio sound effects, generated in code (no files, no licensing).
+// Sound stays silent until the first user gesture creates the AudioContext. Mute is remembered.
+
+const MUTE_KEY = 'mq:muted';
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+let muted = readMuted();
+
+function readMuted(): boolean {
+  try {
+    return localStorage.getItem(MUTE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function isMuted(): boolean {
+  return muted;
+}
+
+export function setMuted(m: boolean): void {
+  muted = m;
+  try {
+    localStorage.setItem(MUTE_KEY, m ? '1' : '0');
+  } catch {
+    /* storage may be blocked */
+  }
+  if (master && ctx) master.gain.setTargetAtTime(m ? 0 : 0.5, ctx.currentTime, 0.02);
+}
+
+/** Call from a user gesture (tap/key). */
+export function unlockAudio(): void {
+  if (ctx) {
+    if (ctx.state === 'suspended') void ctx.resume();
+    return;
+  }
+  try {
+    ctx = new AudioContext();
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : 0.5;
+    master.connect(ctx.destination);
+  } catch {
+    ctx = null;
+  }
+}
+
+function tone(
+  freq: number,
+  dur: number,
+  opts: { type?: OscillatorType; vol?: number; delay?: number; slideTo?: number; attack?: number } = {}
+): void {
+  if (!ctx || !master || muted) return;
+  const t0 = ctx.currentTime + (opts.delay ?? 0);
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = opts.type ?? 'sine';
+  o.frequency.setValueAtTime(freq, t0);
+  if (opts.slideTo) o.frequency.exponentialRampToValueAtTime(opts.slideTo, t0 + dur);
+  const vol = opts.vol ?? 0.3;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + (opts.attack ?? 0.01));
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(master);
+  o.start(t0);
+  o.stop(t0 + dur + 0.05);
+}
+
+function noise(dur: number, opts: { vol?: number; delay?: number; freq?: number; q?: number } = {}): void {
+  if (!ctx || !master || muted) return;
+  const t0 = ctx.currentTime + (opts.delay ?? 0);
+  const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const f = ctx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.frequency.value = opts.freq ?? 1200;
+  f.Q.value = opts.q ?? 1;
+  const g = ctx.createGain();
+  g.gain.value = opts.vol ?? 0.2;
+  src.connect(f).connect(g).connect(master);
+  src.start(t0);
+}
+
+export const sfx = {
+  /** Tiptoe + tiny cowbell jingle. */
+  step(): void {
+    noise(0.05, { vol: 0.12, freq: 900, q: 2 });
+    tone(1760 + Math.random() * 120, 0.12, { type: 'triangle', vol: 0.05, delay: 0.02 });
+    tone(2640, 0.08, { type: 'sine', vol: 0.025, delay: 0.03 });
+  },
+  wait(): void {
+    tone(330, 0.18, { type: 'sine', vol: 0.06, slideTo: 300 });
+  },
+  bump(): void {
+    tone(110, 0.12, { type: 'square', vol: 0.08, slideTo: 70 });
+    noise(0.06, { vol: 0.1, freq: 300 });
+  },
+  undo(): void {
+    tone(660, 0.08, { type: 'triangle', vol: 0.06, slideTo: 440 });
+  },
+  moo(): void {
+    if (!ctx || !master || muted) return;
+    // Low sawtooth through a low-pass, with a pitch dip: surprisingly cow-like.
+    const t0 = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(150, t0);
+    o.frequency.linearRampToValueAtTime(175, t0 + 0.15);
+    o.frequency.linearRampToValueAtTime(120, t0 + 0.75);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(500, t0);
+    f.frequency.linearRampToValueAtTime(900, t0 + 0.2);
+    f.frequency.linearRampToValueAtTime(350, t0 + 0.8);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.22, t0 + 0.08);
+    g.gain.setValueAtTime(0.22, t0 + 0.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.85);
+    o.connect(f).connect(g).connect(master);
+    o.start(t0);
+    o.stop(t0 + 0.9);
+  },
+  caught(byDog: boolean): void {
+    if (byDog) {
+      tone(520, 0.09, { type: 'square', vol: 0.12, slideTo: 300 });
+      tone(560, 0.11, { type: 'square', vol: 0.12, slideTo: 280, delay: 0.16 });
+    } else {
+      tone(880, 0.12, { type: 'square', vol: 0.1 });
+      tone(660, 0.3, { type: 'square', vol: 0.1, delay: 0.13 });
+    }
+    tone(196, 0.5, { type: 'sawtooth', vol: 0.06, delay: 0.25, slideTo: 98 });
+  },
+  freed(): void {
+    tone(523, 0.12, { type: 'triangle', vol: 0.1 });
+    tone(784, 0.18, { type: 'triangle', vol: 0.1, delay: 0.1 });
+  },
+  win(): void {
+    [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.12, delay: i * 0.11 }));
+    tone(1568, 0.4, { type: 'sine', vol: 0.05, delay: 0.46 });
+  },
+  tap(): void {
+    tone(880, 0.05, { type: 'sine', vol: 0.05 });
+  },
+};

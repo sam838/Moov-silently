@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0"
+    />
+    <title>Moo-ve Quietly</title>
+    <link rel="stylesheet" type="text/css" href="splash.css" />
+  </head>
+  <body>
+    <main class="splash">
+      <div class="sky" aria-hidden="true">
+        <div class="moon"></div>
+        <div class="star s1"></div>
+        <div class="star s2"></div>
+        <div class="star s3"></div>
+      </div>
+      <svg class="hero" viewBox="0 0 220 120" aria-hidden="true">
+        <!-- lantern glow -->
+        <ellipse cx="168" cy="104" rx="46" ry="10" fill="#ffc861" opacity="0.25" />
+        <!-- tall grass -->
+        <g fill="#4fae58">
+          <path d="M20 112 L26 70 L30 112Z" />
+          <path d="M28 112 L36 62 L40 112Z" />
+          <path d="M38 112 L44 74 L48 112Z" />
+          <path d="M84 112 L90 72 L94 112Z" />
+          <path d="M92 112 L98 66 L102 112Z" />
+        </g>
+        <!-- Bessie (hiding) -->
+        <g transform="translate(40 66)">
+          <rect x="0" y="12" width="46" height="30" rx="10" fill="#f4f1ea" />
+          <ellipse cx="14" cy="24" rx="7" ry="6" fill="#1d1d1f" />
+          <ellipse cx="34" cy="34" rx="5" ry="4" fill="#1d1d1f" />
+          <rect x="34" y="0" width="28" height="24" rx="8" fill="#f4f1ea" />
+          <rect x="40" y="14" width="24" height="12" rx="6" fill="#f2a7b4" />
+          <circle cx="44" cy="8" r="4" fill="#fff" />
+          <circle cx="55" cy="8" r="4" fill="#fff" />
+          <circle cx="45" cy="9" r="2" fill="#111" />
+          <circle cx="56" cy="9" r="2" fill="#111" />
+          <path d="M40 3 L47 5 M59 3 L52 5" stroke="#111" stroke-width="2" stroke-linecap="round" />
+          <path d="M37 0 L34 -8 L41 -1Z M59 0 L62 -8 L55 -1Z" fill="#efe6cf" />
+          <circle cx="44" cy="30" r="4" fill="#d9a520" />
+        </g>
+        <!-- grass in front -->
+        <g fill="#5cbf67">
+          <path d="M44 112 L50 82 L54 112Z" />
+          <path d="M56 112 L62 78 L66 112Z" />
+          <path d="M68 112 L74 84 L78 112Z" />
+          <path d="M78 112 L83 90 L86 112Z" />
+        </g>
+        <!-- farmer -->
+        <g transform="translate(160 52)">
+          <rect x="-11" y="22" width="22" height="26" rx="6" fill="#c0392b" />
+          <rect x="-10" y="44" width="8" height="16" rx="3" fill="#34507a" />
+          <rect x="2" y="44" width="8" height="16" rx="3" fill="#34507a" />
+          <circle cx="0" cy="14" r="10" fill="#e7b48f" />
+          <rect x="-6" y="16" width="12" height="3" rx="1.5" fill="#5a3a22" />
+          <ellipse cx="0" cy="5" rx="19" ry="3" fill="#e2c26b" />
+          <rect x="-9" y="-4" width="18" height="9" rx="3" fill="#e2c26b" />
+          <rect x="-15" y="34" width="8" height="10" rx="2" fill="#ffd27a" />
+          <circle cx="-11" cy="39" r="12" fill="#ffc861" opacity="0.25" />
+        </g>
+        <rect x="0" y="112" width="220" height="8" fill="#1f4d3a" />
+      </svg>
+      <h1 class="title">Moo-ve Quietly</h1>
+      <p class="tag" id="tag">A new farm every night. Free your friends. Don't get spotted.</p>
+      <button class="start" id="start-button">Start sneaking</button>
+    </main>
+    <script type="module" src="splash.ts"></script>
+  </body>
+</html>
