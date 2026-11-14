@@ -1,10 +1,12 @@
 import { Hono } from 'hono';
-import { context, reddit } from '@devvit/web/server';
+import { context, reddit, redis } from '@devvit/web/server';
+import { K } from '../redisKeys';
 import type {
   ErrorResponse,
   InitResponse,
   LeaderboardResponse,
   StageCompleteResponse,
+  ShareResponse,
   StageProgress,
 } from '../../shared/api';
 import { dayNumber, LAUNCH_DATE_UTC, msUntilNextDay, planForDay } from '../../shared/daily';
@@ -166,6 +168,64 @@ api.get('/leaderboard', async (c) => {
   } catch (error) {
     console.error('API leaderboard error:', error);
     return c.json<ErrorResponse>(fail('Could not load the leaderboard'), 500);
+  }
+});
+
+const SIGN_OFFS = [
+  'I am grass.',
+  'The farmer suspects nothing.',
+  'Nobody saw a thing. Moo.',
+  'Hooves of silence.',
+  'Act natural.',
+];
+
+/** Spoiler-free result card: stars and move counts per stage, never the route itself. */
+function shareText(day: number, names: string[], progress: (StageProgress | null)[], rank: number | null, streak: number) {
+  const star = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
+  const rows = progress.map((p, i) => `${star(p?.stars ?? 0)} ${names[i] ?? `Stage ${i + 1}`}: ${p ? `${p.moves} moves` : 'not cleared'}`);
+  const total = progress.reduce((s, p) => s + (p?.moves ?? 0), 0);
+  const stars = progress.reduce((s, p) => s + (p?.stars ?? 0), 0);
+  const extra = [rank ? `#${rank} tonight` : null, streak > 1 ? `🔥 ${streak}-night streak` : null].filter(Boolean).join(', ');
+  const signOff = stars === 9 ? 'Ghost cow. Nobody saw a thing.' : (SIGN_OFFS[day % SIGN_OFFS.length] ?? 'Moo.');
+  return [
+    `**🐄 Moo-ve Quietly, night ${day}: ${stars}/9 stars, ${total} moves**${extra ? ` (${extra})` : ''}`,
+    '',
+    ...rows.map((r) => `${r}  `),
+    '',
+    `*${signOff}*`,
+  ].join('\n');
+}
+
+api.post('/share', async (c) => {
+  const { userId, postId } = context;
+  if (!userId || !postId) return c.json<ErrorResponse>(fail('Log in to share your night'), 401);
+  const today = dayNumber(Date.now());
+  try {
+    const progress = await getProgress(userId, today);
+    if (!progress.every((p) => p !== null)) {
+      return c.json<ErrorResponse>(fail('Clear all 3 stages to share your night'), 409);
+    }
+    // One share per player per night keeps the comments readable.
+    const claimed = await redis.set(K.shared(userId, today), '1', { nx: true, expiration: new Date(Date.now() + 2 * 86_400_000) });
+    if (!claimed) return c.json<ErrorResponse>(fail('You already shared tonight'), 409);
+    const [lb, streak] = await Promise.all([leaderboard(today, userId, 1), getStreak(userId, today)]);
+    const names = planForDay(today).levels.map((l) => l.name);
+    const text = shareText(today, names, progress, lb.me?.rank ?? null, streak.current);
+    let comment;
+    try {
+      comment = await reddit.submitComment({ id: postId, text, runAs: 'USER' });
+    } catch (e) {
+      // Fall back to the app account, crediting the player.
+      console.warn('share as user failed, posting as app:', e);
+      const by = await currentUsername();
+      comment = await reddit.submitComment({ id: postId, text: `${text}\n\nShared by u/${by}`, runAs: 'APP' });
+    }
+    const permalink = comment.permalink ? `https://www.reddit.com${comment.permalink}` : null;
+    return c.json<ShareResponse>({ type: 'share', ok: true, commentUrl: permalink, text });
+  } catch (error) {
+    console.error('API share error:', error);
+    await redis.del(K.shared(userId, today)).catch(() => undefined);
+    return c.json<ErrorResponse>(fail('Could not post your comment'), 500);
   }
 });
 

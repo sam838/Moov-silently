@@ -3,6 +3,7 @@
 import type {
   InitResponse,
   LeaderboardResponse,
+  ShareResponse,
   StageCompleteRequest,
   StageCompleteResponse,
 } from '../shared/api';
@@ -38,7 +39,9 @@ export async function fetchInit(): Promise<{ data: InitResponse; offline: boolea
   const r = await call<InitResponse>('/api/init');
   if (r.ok && r.data && r.data.type === 'init') return { data: r.data, offline: false };
   const now = Date.now();
-  const day = dayNumber(now);
+  // Local preview only: ?night=N plays night N offline (on Reddit everyone gets the real night).
+  const forced = Number(new URLSearchParams(window.location.search).get('night'));
+  const day = Number.isInteger(forced) && forced >= 1 ? forced : dayNumber(now);
   const plan = planForDay(day);
   return {
     offline: true,
@@ -61,6 +64,14 @@ export function postStageComplete(req: StageCompleteRequest): Promise<ApiResult<
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
+  });
+}
+
+export function postShare(day: number): Promise<ApiResult<ShareResponse>> {
+  return call<ShareResponse>('/api/share', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ day }),
   });
 }
 

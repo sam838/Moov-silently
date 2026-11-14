@@ -1,5 +1,5 @@
 // Daily content: day number from the UTC date, which 3 farms are played on which day, flavor text.
-import { POOL } from './levels/index';
+import { POOL, SCHEDULE } from './levels/index';
 import type { LevelDef } from './types';
 
 /** Day 1 = this UTC date. Everyone worldwide gets the same farm on the same UTC day. */
@@ -15,20 +15,18 @@ export function msUntilNextDay(nowMs: number): number {
   return DAY_MS - ((((nowMs - LAUNCH_DATE_UTC) % DAY_MS) + DAY_MS) % DAY_MS);
 }
 
-/**
- * Explicit schedule: day → [easy, medium, hard] level ids.
- * When the hand-made schedule runs out we cycle through it (later: top-voted player farms).
- */
-export const SCHEDULE: readonly (readonly [string, string, string])[] = [['proto-1', 'proto-2', 'proto-3']];
+// The nightly schedule lives in levels/schedule.json (see levels/index.ts).
+// When it runs out we cycle through it (later: top-voted player farms).
 
+// Read as "The farmer has big plans for tomorrow: ___." and "Big day tomorrow: ___!"
 const EXCUSES = [
   'BBQ Sunday',
-  'Cheese festival',
-  'Selling cows on the internet',
-  'Milkshake contest',
-  'County fair photo shoot',
-  'Burger tasting',
-  'Leather jacket sale',
+  'a cheese festival',
+  'selling cows on the internet',
+  'a milkshake contest',
+  'a county fair photo shoot',
+  'burger tasting',
+  'a leather jacket sale',
 ];
 
 export type DayPlan = { day: number; levels: LevelDef[]; excuse: string };

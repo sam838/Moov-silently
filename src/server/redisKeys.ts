@@ -6,4 +6,5 @@ export const K = {
   herdDay: (day: number) => `herd:day:${day}`,
   herdTotal: () => 'herd:total',
   usernames: () => 'usernames',
+  shared: (userId: string, day: number) => `shared:${userId}:${day}`,
 } as const;

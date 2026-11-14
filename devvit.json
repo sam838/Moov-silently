@@ -34,5 +34,12 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch"
+  },
+  "permissions": {
+    "redis": true,
+    "reddit": {
+      "enable": true,
+      "scope": "user"
+    }
   }
 }

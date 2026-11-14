@@ -139,6 +139,20 @@ Before the first run: create a private test subreddit for development (for examp
 7. **Caught check B:** same check with the new guard positions.
 8. **Win:** Bessie on the exit and all friends freed.
 
+### Nightly twists (added Nov 14)
+One twist per night, by UTC weekday. Stage 1 teaches it alone, stage 2 tests it, stage 3 combines it with hiding the herd. Every twist is visible on the board before it can catch you.
+
+| Night | Twist | Rule | How it's shown |
+|---|---|---|---|
+| Mon | Sleeping dog (`Z` tile) | Blocks its tile. A cow that **ends a turn** orthogonally next to it wakes it: caught (`sleeper`). Passing by is fine. Tall grass doesn't help. | Dotted tiles around the dog, snoring bubbles |
+| Tue | Flickering lantern (`flicker: N` on a guard, N ≥ 3) | The lantern is dark on turns where `t % N >= N - 2` (2 dark turns in a row; one dark turn would never open a gap because a tile must be safe now and next turn). | No light and no stripes on dark turns; the lantern visibly goes out |
+| Wed | Sneezy friend (`sneezer: penIndex`, `sneezeEvery`, default 4) | Once she's in your line, on every turn number divisible by `sneezeEvery` she sneezes; any guard within 2 tiles (Manhattan, after the guard's step) hears it: caught (`sneeze`). Sleeping dogs sleep through it. | "*sniff*" 2 turns before, "Ah… ah…" plus pink earshot rings the turn before, then "ACHOO!" |
+| Thu | Scarecrow (`C` tile) | Bessie pushes it one tile (Sokoban: never pull; only onto `.`/`T`/`S`, not onto cows, guards, other scarecrows or sleeping dogs). It blocks movement and lantern light. Guards walk through it. | A scarecrow model; pushes slide it with a scrape |
+| Fri | One of the four | | |
+| Sat/Sun | Classic | | |
+
+The generator only keeps a twist level when the twist changes the solution (detour cost, a gap that is needed, a sneeze that costs moves, or a scarecrow the best route must push to make a shadow).
+
 ### Guards
 - **Farmer:** lantern lights `range` tiles straight ahead (usually 2–3). Faces the direction of his next step.
 - **Dog:** same rule, shorter range (usually 2).
@@ -146,8 +160,8 @@ Before the first run: create a private test subreddit for development (for examp
 - Patrols are fixed and deterministic, so everyone gets the same puzzle.
 
 ### Showing danger (important for fairness)
-- **Bright light** = tiles lit right now.
-- **Dim light** = tiles that will be lit after the guards move.
+- **Solid light** = tiles lit right now.
+- **Striped light** = tiles that will be lit after the guards move (a pattern, not just a dimmer colour, so it reads for colour-blind players).
 - Both are deadly for the tile you're moving into. Teach this in stage 1.
 
 ### Scoring
@@ -406,7 +420,7 @@ Already proven in the prototype. Keep and expand:
 1. **Start screen:** title, Day N, tonight's friends, farmer's excuse, streak, "Start sneaking".
 2. **First-time onboarding:** no wall of text. Stage 1 teaches with short contextual hints:
    - "Tap a glowing ring next to Bessie to move."
-   - "Bright light is where they look now. Dim light is where they look next. Avoid both."
+   - "Solid light is where they look now. Striped light is where they look next. Avoid both."
    - "Need the farmer to pass first? Tap Wait."
    - "Daisy is following you. Keep her out of the light too."
 3. **Play screen:** HUD (stage x/3, name, moves, par), board, hint line, Undo / Wait / Restart.

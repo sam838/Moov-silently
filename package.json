@@ -15,6 +15,7 @@
     "test:types": "tsc --build",
     "test:unit": "vitest run",
     "test": "vitest run",
+    "generate-levels": "tsx tools/generate-levels.ts --days 40 --seed 7",
     "validate-levels": "tsx tools/validate-levels.ts",
     "check-levels": "tsx tools/validate-levels.ts --check"
   },
@@ -24,6 +25,8 @@
   "dependencies": {
     "@devvit/start": "0.15.2",
     "@devvit/web": "0.15.2",
+    "@fontsource-variable/bitter": "^5.3.0",
+    "@fontsource/ultra": "^5.3.0",
     "@hono/node-server": "2.1.6",
     "devvit": "0.15.2",
     "hono": "4.13.17",

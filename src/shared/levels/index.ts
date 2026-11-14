@@ -1,8 +1,11 @@
 // Level pool access + runtime validation of level JSON (also used for player-made farms later).
 import poolJson from './pool.json';
-import type { GuardDef, LevelDef, MoveDir, RC } from '../types';
+import generatedJson from './generated.json';
+import scheduleJson from './schedule.json';
+import type { GuardDef, LevelDef, MoveDir, RC, Twist } from '../types';
 
-const TILE_CHARS = new Set(['.', 'T', 'H', '#', 'S', 'P', 'E']);
+const TILE_CHARS = new Set(['.', 'T', 'H', '#', 'S', 'P', 'E', 'Z', 'C']);
+const TWISTS: readonly Twist[] = ['none', 'sleeper', 'flicker', 'sneeze', 'scarecrow'];
 const MOVE_DIRS: readonly MoveDir[] = ['up', 'down', 'left', 'right'];
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -34,6 +37,7 @@ function parseGuard(v: unknown): GuardDef {
   const g: GuardDef = { kind, range, path };
   const face = MOVE_DIRS.find((d) => d === v.face);
   if (face) g.face = face;
+  if (typeof v.flicker === 'number' && Number.isInteger(v.flicker) && v.flicker >= 3) g.flicker = v.flicker;
   return g;
 }
 
@@ -59,10 +63,28 @@ export function parseLevelDef(v: unknown): LevelDef {
   const guards = v.guards.map(parseGuard);
   const def: LevelDef = { id, name, friends, map, guards };
   if (typeof v.par === 'number') def.par = v.par;
+  const twist = TWISTS.find((t) => t === v.twist);
+  if (twist) def.twist = twist;
+  if (typeof v.sneezer === 'number') {
+    if (!Number.isInteger(v.sneezer) || v.sneezer < 0 || v.sneezer >= friends.length) throw new Error('bad sneezer');
+    def.sneezer = v.sneezer;
+  }
+  if (typeof v.sneezeEvery === 'number' && Number.isInteger(v.sneezeEvery) && v.sneezeEvery >= 2) {
+    def.sneezeEvery = v.sneezeEvery;
+  }
   return def;
 }
 
-export const POOL: readonly LevelDef[] = poolJson.map(parseLevelDef);
+/** Hand-made levels (pool.json) + solver-checked generated levels (generated.json). */
+export const POOL: readonly LevelDef[] = [...poolJson, ...generatedJson].map(parseLevelDef);
+
+/** Night N (1-based) plays SCHEDULE[N-1]: [easy, medium, hard]. Written by tools/generate-levels.ts. */
+export const SCHEDULE: readonly (readonly [string, string, string])[] = scheduleJson.map((ids) => {
+  const [a, b, c] = ids;
+  if (!a || !b || !c || ids.length !== 3) throw new Error('each night needs exactly 3 level ids');
+  for (const id of ids) if (!POOL.some((l) => l.id === id)) throw new Error(`schedule references unknown level ${id}`);
+  return [a, b, c];
+});
 
 export function levelById(id: string): LevelDef | undefined {
   return POOL.find((l) => l.id === id);

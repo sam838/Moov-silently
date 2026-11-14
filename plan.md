@@ -102,18 +102,18 @@ Goal: real daily loop with server, scores, streaks, and our 3D models.
 Goal: community features, humor, and 30 days of content.
 
 ### Thu Nov 26 — Share route
-- [ ] [Should] `POST /api/share-route` → posts a comment with Day, moves, stars, a funny line
-- [ ] [Should] Share button on the result card
-- [ ] Check the comment API in the Devvit docs first
+- [x] [Should] `POST /api/share-route` → posts a comment with Day, moves, stars, a funny line
+- [x] [Should] Share button on the result card
+- [x] Check the comment API in the Devvit docs first
 
 ### Fri Nov 27 — Herd counter & flair
 - [ ] [Should] `herd:day:{N}` and `herd:total`; show "The community freed X cows today"
 - [ ] [Could] Flair for top players (check flair API + mod permissions)
 
 ### Sat Nov 28 — Humor & sound
-- [ ] [Should] Speech bubbles system + all lines from §9
-- [ ] [Should] Caught reaction (farmer "!", Bessie statue) and funny card lines
-- [ ] [Should] Web Audio sounds + mute button
+- [x] [Should] Speech bubbles system + all lines from §9
+- [x] [Should] Caught reaction (farmer "!", Bessie statue) and funny card lines
+- [x] [Should] Web Audio sounds + mute button
 - [ ] [Should] Mustache disguise unlock
 
 ### Sun Nov 29 — Farm editor (part 1)
@@ -192,4 +192,8 @@ Goal: launch quality, submission ready.
 | Nov 12 | Humor through our own lines and characters; no meme images or Reddit-themed jokes |
 | Nov 12 | Starter server is Hono (not Express). Scaffolded from the template zip because `npm create devvit` needs a browser login |
 | Nov 12 | Schedule lives in `src/shared/daily.ts` (not `levels/schedule.ts`). Day 1 = Nov 12 2026 UTC. Until there are more levels, every day cycles the 3 prototypes |
+| Nov 14 | Level-quality metrics (`src/shared/levelStats.ts`) showed the 3 prototypes never need tall grass. Added a seeded generator (`npm run generate-levels`) that keeps only farms where guards cost moves, grass is required and (stage 3) the line must hide. Nights 2–41 are generated; curate/replace with hand-made or editor farms as playtests come in |
+| Nov 14 | Share route is `/api/share` (spoiler-free: stars + moves, no route). One share per player per night. Game-feel pass: squash/stretch, dust, sparkle, trauma shake, hit-stop + red vignette on caught, confetti on win |
+| Nov 14 | UI style: every element is a farm object and the material carries meaning: wood = controls, kraft paper = messages, the farmer's notebook = caught, chalkboard = public results, county-fair rosettes = stars (blue 1st / red 2nd / white 3rd). Fonts: Ultra + Bitter. No glass panels, emoji icons, all-caps labels or middle-dot meta strings |
+| Nov 14 | Weekly twists approved and built: Mon sleeping dog, Tue flickering lantern (2 dark turns; 1 would never open a gap under the now+next rule), Wed sneezy friend, Thu pushable scarecrow, Fri mixed, weekends classic. Each night teaches → tests → combines. Generator keeps a twist level only if the twist changes the solution. Local preview: `?night=N` (offline only) |
 | Nov 12 | Early versions of herd counter, Web Audio sounds, speech bubbles and stage-1 hints done ahead of schedule. Placeholder models are code-built until the Blender .glb files land |

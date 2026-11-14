@@ -1,7 +1,7 @@
 [
   {
     "id": "proto-1",
-    "name": "Free Daisy",
+    "name": "Rescue Daisy",
     "friends": ["Daisy"],
     "par": 9,
     "map": ["HH#E#HH", "T.....T", ".TT.TT.", "...P...", ".......", "H.T.H.T", ".......", ".TT....", "...S..."],

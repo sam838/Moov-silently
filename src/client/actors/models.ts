@@ -323,3 +323,54 @@ export function makeBarn(): THREE.Group {
   g.add(mesh(rbox(0.35, 0.35, 0.05, 0.01), mat(0xffd37a, { emissive: 0xffb347 }), 0.75, 1.15, 1.01, false));
   return g;
 }
+
+/** Scarecrow (scarecrow twist): a pushable post with a straw hat. Blocks lantern light. */
+export function makeScarecrow(): THREE.Group {
+  const root = new THREE.Group();
+  const rig = new THREE.Group();
+  rig.name = 'rig';
+  root.add(rig);
+  const wood = mat(0x7a5232);
+  const burlap = mat(0xc9a66b);
+  const shirt = mat(0x5b7fa8);
+  const straw = mat(0xe2c26b);
+  rig.add(mesh(cyl(0.05, 0.06, 0.95, 6), wood, 0, 0.47, 0));
+  const arms = mesh(cyl(0.035, 0.035, 0.8, 6), wood, 0, 0.62, 0);
+  arms.rotation.z = Math.PI / 2;
+  rig.add(arms);
+  rig.add(mesh(rbox(0.36, 0.34, 0.2, 0.06), shirt, 0, 0.55, 0));
+  for (const s of [-1, 1]) {
+    const tuft = mesh(cone(0.06, 0.16, 5), straw, s * 0.42, 0.6, 0);
+    tuft.rotation.z = s * (Math.PI / 2);
+    rig.add(tuft);
+  }
+  rig.add(mesh(sphere(0.15), burlap, 0, 0.86, 0));
+  const ink = mat(0x2b2117);
+  rig.add(mesh(rbox(0.05, 0.05, 0.02, 0.01), ink, -0.05, 0.9, 0.14, false));
+  rig.add(mesh(rbox(0.05, 0.05, 0.02, 0.01), ink, 0.05, 0.9, 0.14, false));
+  rig.add(mesh(rbox(0.12, 0.02, 0.02, 0.008), ink, 0, 0.82, 0.145, false));
+  rig.add(mesh(cyl(0.26, 0.26, 0.025, 14), straw, 0, 0.98, 0));
+  rig.add(mesh(cone(0.13, 0.16, 12), straw, 0, 1.07, 0));
+  return root;
+}
+
+/** Sleeping dog (sleeping-dog twist): curled up on its side. */
+export function makeSleepingDog(): THREE.Group {
+  const root = makeDog();
+  const rig = root.getObjectByName('rig');
+  if (rig) {
+    rig.rotation.z = Math.PI / 2.3; // lying on its side
+    rig.position.y = 0;
+    rig.scale.setScalar(0.95);
+  }
+  const holder = new THREE.Group();
+  holder.add(root);
+  root.position.set(0.12, 0.06, 0);
+  const sleepRig = new THREE.Group();
+  sleepRig.name = 'rig';
+  // Re-parent so the Stage can breathe the whole curled dog via the outer rig.
+  const outer = new THREE.Group();
+  outer.add(sleepRig);
+  sleepRig.add(holder);
+  return outer;
+}

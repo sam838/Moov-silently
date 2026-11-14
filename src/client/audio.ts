@@ -91,6 +91,24 @@ export const sfx = {
     tone(1760 + Math.random() * 120, 0.12, { type: 'triangle', vol: 0.05, delay: 0.02 });
     tone(2640, 0.08, { type: 'sine', vol: 0.025, delay: 0.03 });
   },
+  /** Bessie lands on the board: soft thud + cowbell. */
+  land(): void {
+    tone(90, 0.18, { type: 'sine', vol: 0.18, slideTo: 55 });
+    noise(0.08, { vol: 0.12, freq: 250 });
+    tone(1760, 0.25, { type: 'triangle', vol: 0.06, delay: 0.05 });
+    tone(2640, 0.2, { type: 'sine', vol: 0.03, delay: 0.07 });
+  },
+  /** Scarecrow pushed: a short wooden scrape. */
+  push(): void {
+    noise(0.16, { vol: 0.16, freq: 420, q: 0.8 });
+    tone(140, 0.12, { type: 'triangle', vol: 0.05, slideTo: 110 });
+  },
+  /** Sneezy friend: rising "ah" then a noisy "CHOO". */
+  sneeze(): void {
+    tone(320, 0.22, { type: 'sawtooth', vol: 0.05, slideTo: 520, attack: 0.08 });
+    noise(0.22, { vol: 0.3, freq: 2200, q: 0.7, delay: 0.24 });
+    tone(260, 0.12, { type: 'square', vol: 0.06, slideTo: 140, delay: 0.24 });
+  },
   wait(): void {
     tone(330, 0.18, { type: 'sine', vol: 0.06, slideTo: 300 });
   },

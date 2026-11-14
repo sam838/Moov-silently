@@ -11,33 +11,43 @@ export type World = {
   moon: THREE.DirectionalLight;
   /** Re-fit the camera to a board of size w × d (tiles), keeping it inside the safe area. */
   fit: (w: number, d: number) => void;
-  setSafeArea: (topPx: number, bottomPx: number) => void;
+  setSafeArea: (topPx: number, bottomPx: number, leftPx?: number, rightPx?: number) => void;
+  /** Slow idle camera sway (used behind the main menu). */
+  setDrift: (on: boolean) => void;
   /** Register a per-frame callback; returns an unsubscribe function. */
   onFrame: (fn: FrameFn) => () => void;
   pick: (x: number, y: number, objs: THREE.Object3D[]) => THREE.Intersection | null;
   groundAt: (x: number, y: number, height: number) => THREE.Vector3 | null;
   project: (v: THREE.Vector3) => { x: number; y: number; visible: boolean };
   setScenery: (w: number, d: number) => void;
+  /** Swoop the camera down onto the board over `ms` milliseconds. */
+  playIntro: (ms: number) => void;
+  /** Jump the camera straight to its resting position. */
+  endIntro: () => void;
+  /** Screen shake: add trauma 0..1 (shake = trauma², decays in real time). */
+  addTrauma: (amount: number) => void;
 };
 
 export function createWorld(canvas: HTMLCanvasElement): World {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // soft since r182; PCFSoftShadowMap is deprecated
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.35;
+  renderer.toneMappingExposure = 1.2;
 
   const scene = new THREE.Scene();
   const SKY = 0x101c33;
   scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 16, 34);
+  const fog = new THREE.Fog(SKY, 16, 34);
+  scene.fog = fog;
 
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
 
   // Night lighting: cool moon + soft sky fill. Lanterns (warm point lights) are added by the guards.
-  scene.add(new THREE.HemisphereLight(0xa9bbef, 0x2a3d2c, 2.0));
-  const moon = new THREE.DirectionalLight(0xc4d2ff, 2.4);
+  // Softer, less blue fill so greens stay green; the moon is the key light (2–3 per r155+ units).
+  scene.add(new THREE.HemisphereLight(0x8fa3d6, 0x3a3226, 1.25));
+  const moon = new THREE.DirectionalLight(0xd6e0ff, 2.8);
   moon.position.set(-5, 10, 4);
   moon.castShadow = true;
   moon.shadow.mapSize.set(1024, 1024);
@@ -133,6 +143,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   // Safe area: HUD on top, controls at the bottom (in CSS px)
   let safeTop = 80;
   let safeBottom = 110;
+  let safeLeft = 12;
+  let safeRight = 12;
+  let drift = false;
+  let driftClock = 0;
   let boardW = 7.5;
   let boardD = 9.5;
 
@@ -145,6 +159,29 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   };
 
   const corners: THREE.Vector3[] = [];
+  // Resting camera, as computed by doFit (orbit around fitTarget).
+  let fitDist = 12;
+  let fitElev = 1;
+  const fitTarget = new THREE.Vector3();
+  // Camera intro: orbit from high + turned + far away down to the resting spot.
+  let introStart = 0;
+  let introMs = 0;
+  const placeOrbit = (yaw: number, elev: number, dist: number) => {
+    camera.position.set(
+      fitTarget.x + dist * Math.sin(yaw) * Math.cos(elev),
+      fitTarget.y + dist * Math.sin(elev),
+      fitTarget.z + dist * Math.cos(yaw) * Math.cos(elev)
+    );
+    camera.lookAt(fitTarget);
+  };
+  const stepIntro = () => {
+    if (introMs <= 0) return;
+    const k = Math.min(1, (performance.now() - introStart) / introMs);
+    const e = 1 - Math.pow(1 - k, 3); // ease-out cubic: fast start, gentle landing
+    const startElev = Math.min(THREE.MathUtils.degToRad(80), fitElev + 0.35);
+    placeOrbit(-0.55 * (1 - e), startElev + (fitElev - startElev) * e, fitDist * (1.75 - 0.75 * e));
+    if (k >= 1) introMs = 0;
+  };
   const doFit = () => {
     const W = canvas.clientWidth || window.innerWidth;
     const H = canvas.clientHeight || window.innerHeight;
@@ -161,7 +198,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     const topN = 1 - (2 * safeTop) / H;
     const botN = -1 + (2 * safeBottom) / H;
     const availH = Math.max(0.3, topN - botN);
-    const availW = 2 * 0.95;
+    const leftN = -1 + (2 * safeLeft) / W;
+    const rightN = 1 - (2 * safeRight) / W;
+    const availW = Math.max(0.3, rightN - leftN);
     const bounds = (dist: number) => {
       camera.position.copy(target).addScaledVector(dir, dist);
       camera.lookAt(target);
@@ -188,10 +227,17 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       else lo = mid;
     }
     const b = bounds(hi);
+    fitDist = hi;
+    // Fog follows the camera distance so a far-away camera (small screens) still sees the farm.
+    fog.near = hi * 1.15;
+    fog.far = hi * 2.6;
+    fitElev = elev;
+    fitTarget.copy(target);
     const cx = (b.minX + b.maxX) / 2;
     const cy = (b.minY + b.maxY) / 2;
     const wantY = (topN + botN) / 2;
-    camera.setViewOffset(W, H, (cx * W) / 2, ((wantY - cy) * H) / 2, W, H);
+    const wantX = (leftN + rightN) / 2;
+    camera.setViewOffset(W, H, ((cx - wantX) * W) / 2, ((wantY - cy) * H) / 2, W, H);
     camera.updateProjectionMatrix();
     // Moon disc sits behind the board, up in the sky
     moonDisc.position.copy(camera.position).add(new THREE.Vector3(5, 3, -24));
@@ -203,9 +249,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     boardD = d;
     doFit();
   };
-  const setSafeArea = (top: number, bottom: number) => {
+  const setSafeArea = (top: number, bottom: number, left = 12, right = 12) => {
     safeTop = top;
     safeBottom = bottom;
+    safeLeft = left;
+    safeRight = right;
     doFit();
   };
 
@@ -213,11 +261,32 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   new ResizeObserver(resize).observe(canvas);
   resize();
 
+  // Trauma shake (game-feel): visual-only camera offset, summed sines, never random per-frame buzz.
+  let trauma = 0;
+  let shakeT = 0;
+  const shakeStrength = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
+  const shakeOff = new THREE.Vector3();
+  const camRight = new THREE.Vector3();
+  const camUp = new THREE.Vector3();
+  let shakeRoll = 0;
+
   const frameFns: FrameFn[] = [];
   const clock = new THREE.Clock();
   const loop = () => {
     const dt = Math.min(clock.getDelta(), 0.1);
     const time = clock.elapsedTime;
+    stepIntro();
+    if (drift && introMs <= 0) {
+      // Ease into the sway so there is no jump after the intro.
+      driftClock += dt;
+      const ramp = Math.min(1, driftClock / 2.5);
+      const e = ramp * ramp * (3 - 2 * ramp);
+      placeOrbit(
+        Math.sin(driftClock * 0.11) * 0.32 * e,
+        fitElev + (Math.sin(driftClock * 0.07) * 0.04 - 0.05) * e,
+        fitDist * (1 + 0.03 * e)
+      );
+    }
     for (const fn of frameFns) fn(dt, time);
     for (let i = 0; i < flyBase.length; i++) {
       const base = flyBase[i];
@@ -230,7 +299,27 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     }
     flyAttr.needsUpdate = true;
     flyMat.opacity = 0.6 + 0.4 * Math.sin(time * 3);
+    // Apply shake just for this render, then remove it so the camera pose stays exact.
+    shakeOff.set(0, 0, 0);
+    shakeRoll = 0;
+    if (trauma > 0) {
+      trauma = Math.max(0, trauma - 1.5 * dt);
+      shakeT += dt * 30;
+      const k = trauma * trauma * shakeStrength;
+      camRight.setFromMatrixColumn(camera.matrixWorld, 0);
+      camUp.setFromMatrixColumn(camera.matrixWorld, 1);
+      shakeOff
+        .addScaledVector(camRight, 0.22 * k * Math.sin(shakeT * 1.7))
+        .addScaledVector(camUp, 0.16 * k * Math.sin(shakeT * 2.3));
+      shakeRoll = 0.025 * k * Math.sin(shakeT * 1.1);
+      camera.position.add(shakeOff);
+      camera.rotateZ(shakeRoll);
+    }
     renderer.render(scene, camera);
+    if (shakeRoll !== 0 || shakeOff.lengthSq() > 0) {
+      camera.rotateZ(-shakeRoll);
+      camera.position.sub(shakeOff);
+    }
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -273,6 +362,25 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     groundAt,
     project,
     setScenery,
+    playIntro: (ms) => {
+      introStart = performance.now();
+      introMs = ms;
+      stepIntro();
+    },
+    setDrift: (on) => {
+      if (drift === on) return;
+      drift = on;
+      driftClock = 0;
+      if (!on && introMs <= 0) placeOrbit(0, fitElev, fitDist);
+    },
+    addTrauma: (amount) => {
+      trauma = Math.min(1, trauma + amount); // hits add, they don't reset
+    },
+    endIntro: () => {
+      if (introMs <= 0) return;
+      introMs = 0;
+      placeOrbit(0, fitElev, fitDist);
+    },
   };
 }
 

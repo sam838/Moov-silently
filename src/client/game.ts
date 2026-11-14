@@ -1,10 +1,10 @@
-// Boot + screen flow: start card → 3 stages → day result card.
+// Boot + screen flow: main menu → 3 stages → day result card.
 import type { InitResponse, LeaderboardResponse, StageProgress } from '../shared/api';
 import { starsFor } from '../shared/logic';
 import { solve } from '../shared/solver';
 import { makeLevel } from '../shared/logic';
-import type { Caught, Dir, LevelDef } from '../shared/types';
-import { fetchInit, fetchLeaderboard, postStageComplete } from './api';
+import type { Caught, Dir, LevelDef, Twist } from '../shared/types';
+import { fetchInit, fetchLeaderboard, postShare, postStageComplete } from './api';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import { Stage, type TurnInfo } from './play';
 import { createWorld } from './scene/world';
@@ -20,6 +20,26 @@ const esc = (s: string) =>
 const starStr = (n: number, of = 3) => '★'.repeat(n) + '☆'.repeat(Math.max(0, of - n));
 const listNames = (names: string[]) =>
   names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+
+const PRIZE = { 3: '1st', 2: '2nd', 1: '3rd' } as const;
+/** County-fair rosette: 3 stars = blue 1st prize, 2 = red 2nd, 1 = white 3rd. */
+const rosette = (stars: number, size: 'big' | 'small' = 'big') => {
+  const n = stars >= 3 ? 3 : stars === 2 ? 2 : 1;
+  return `<span class="rosette r${n} ${size}" role="img" aria-label="${n} of 3 stars, ${PRIZE[n]} prize">
+    <span class="tail tl"></span><span class="tail tr"></span>
+    <span class="petals"></span>
+    <span class="face"><b>${PRIZE[n]}</b>${size === 'big' ? `<i>${starStr(n)}</i>` : ''}</span>
+  </span>`;
+};
+
+/** Tonight's twist, explained in one plain sentence each (shown on the menu and as the stage hint). */
+const TWISTS: Record<Exclude<Twist, 'none'>, { name: string; rule: string }> = {
+  sleeper: { name: 'a sleeping dog', rule: "A dog is napping. Don't stop on the dotted tiles next to it." },
+  flicker: { name: 'a flickering lantern', rule: 'A lantern keeps going dark for 2 turns. No stripes ahead means a gap.' },
+  sneeze: { name: 'a sneezy friend', rule: 'She sneezes every 4th turn. When you see the pink rings, keep guards out of them.' },
+  scarecrow: { name: 'a scarecrow', rule: 'Push the scarecrow into a lantern beam to make your own shadow.' },
+};
+const twistOf = (l: LevelDef | undefined) => (l?.twist && l.twist !== 'none' ? TWISTS[l.twist] : null);
 
 const ONBOARD_KEY = 'mq:onboarded';
 const storage = {
@@ -47,6 +67,7 @@ const cardWrap = $('card');
 const cardBody = $('card-body');
 const muteBtn = $<HTMLButtonElement>('mute');
 const loading = $('loading');
+const menu = $('menu');
 
 const world = createWorld(canvas);
 const bubbles = createBubbles(world, $('bubbles'));
@@ -64,14 +85,39 @@ const pars: number[] = [];
 // ---------- layout ----------
 function updateSafeArea() {
   const H = window.innerHeight;
+  const W = window.innerWidth;
+  if (!menu.classList.contains('hidden')) {
+    // Fit the backdrop farm into the space the menu leaves free.
+    const title = menu.querySelector('.menu-title')?.getBoundingClientRect();
+    const panel = menu.querySelector('.menu-panel')?.getBoundingClientRect();
+    if (title && panel) {
+      const side = W > H && W >= 640;
+      if (side) {
+        // Keep the farm clear of the widest part of the menu column (the title lettering or the notice).
+        const letters = [...menu.querySelectorAll('.logo span, .night')].map((el) => el.getBoundingClientRect().right);
+        world.setSafeArea(24, 24, Math.max(panel.right, ...letters) + 28, 24);
+      }
+      else world.setSafeArea(title.bottom + 4, H - panel.top + 8, 12, 12);
+    }
+    return;
+  }
   const top = hud.classList.contains('hidden') ? 16 : hud.getBoundingClientRect().bottom + 8;
-  const bottom = controls.classList.contains('hidden') ? 16 : H - controls.getBoundingClientRect().top + 30;
+  // Reserve the hint slot above the controls permanently, so a hint never covers the board
+  // and the board doesn't jump when a hint appears (game-ui-ux: keep critical play space clear).
+  // Room for a two-line hint whatever is showing right now, so a longer hint later can't cover the board.
+  const hintLine = parseFloat(getComputedStyle(hintEl).fontSize || '15') * 1.3;
+  const hintSlot = Math.ceil(hintLine * 2 + 22);
+  const bottom = controls.classList.contains('hidden') ? 16 : H - controls.getBoundingClientRect().top + hintSlot + 22;
   world.setSafeArea(top, bottom);
 }
 window.addEventListener('resize', updateSafeArea);
 
 // ---------- cards ----------
-function showCard(html: string, onMount?: (root: HTMLElement) => void) {
+/** Card materials: paper = messages, notebook = the farmer's log, chalk = the public board. */
+type CardMaterial = 'paper' | 'notebook' | 'chalk';
+function showCard(html: string, onMount?: (root: HTMLElement) => void, material: CardMaterial = 'paper') {
+  cardBody.className = `card ${material}`;
+  document.body.classList.add('card-open');
   cardBody.innerHTML = html;
   cardWrap.classList.remove('hidden');
   cardWrap.scrollTop = 0;
@@ -81,6 +127,7 @@ function showCard(html: string, onMount?: (root: HTMLElement) => void) {
 }
 function hideCard() {
   cardWrap.classList.add('hidden');
+  document.body.classList.remove('card-open');
   cardBody.innerHTML = '';
 }
 function on(root: HTMLElement, sel: string, fn: () => void) {
@@ -112,10 +159,13 @@ function setPlayUi(visible: boolean) {
 function updateHud() {
   const def = init.levels[stageIdx];
   if (!def || !stage) return;
-  $('hud-stage').textContent = `Stage ${stageIdx + 1}/${init.levels.length}`;
+  const tally = init.levels
+    .map((_, i) => `<i class="${results[i] ? 'done' : ''} ${i === stageIdx ? 'on' : ''}"></i>`)
+    .join('');
+  $('hud-stage').innerHTML = `<span class="tally" aria-hidden="true">${tally}</span><span class="sr">Stage ${stageIdx + 1} of ${init.levels.length}</span>`;
   $('hud-name').textContent = def.name;
   $('hud-moves').textContent = String(stage.moveCount);
-  $('hud-par').textContent = `★★★ at ${pars[stageIdx] ?? '?'}`;
+  $('hud-par').textContent = `par ${pars[stageIdx] ?? '?'}`;
 }
 
 function countdown(): string {
@@ -129,49 +179,75 @@ function dateLabel(): string {
   return new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
-// ---------- start screen ----------
-function showStart() {
+// ---------- main menu ----------
+let firstMenu = true;
+
+/** Tonight's farm playing quietly behind the menu and result screens. */
+function showBackdrop(stageIndex: number, intro: boolean) {
   stage?.dispose();
-  stage = null;
+  const def = init.levels[stageIndex] ?? init.levels[0];
+  stage = def
+    ? new Stage(
+        world,
+        bubbles,
+        def,
+        { onTurn: () => undefined, onCaught: () => undefined, onWin: () => undefined, onChange: () => undefined },
+        init.excuse,
+        { demo: true, intro }
+      )
+    : null;
+  world.setDrift(true);
+}
+
+function showStart() {
+  hideCard();
   setPlayUi(false);
   setHint(null);
   const friends = init.levels.flatMap((l) => l.friends);
+  const tonightsTwist = twistOf(init.levels[0]);
   const allDone = results.every((r) => r !== null);
-  const chips = init.levels
+  const firstOpen = results.findIndex((r) => r === null);
+  const next = allDone ? 0 : Math.max(0, firstOpen);
+  const stages = init.levels
     .map((l, i) => {
       const r = results[i];
-      return `<li class="chip ${r ? 'done' : ''}"><span class="chip-n">${i + 1}</span><span class="chip-name">${esc(
-        l.name
-      )}</span><span class="chip-stars">${r ? starStr(r.stars) : ''}</span></li>`;
+      const state = r ? 'done' : i === next ? 'up-next' : '';
+      return `<li class="stage-tile ${state}">
+        <span class="stage-n">${i + 1}</span>
+        <span class="stage-name">${esc(l.name)}</span>
+        <span class="stage-stars" aria-label="${r ? `${r.stars} of 3 stars` : 'not played'}">${r ? starStr(r.stars) : '☆☆☆'}</span>
+      </li>`;
     })
     .join('');
-  const firstOpen = results.findIndex((r) => r === null);
-  const streak = init.streak.current;
-  showCard(
-    `
-    <div class="title-block">
-      <div class="eyebrow">Night ${init.day} · ${esc(dateLabel())}</div>
-      <h1 class="title">Moo-ve Quietly</h1>
-      <p class="lede">Sneak past the farmer's lantern. Free your friends. Don't get spotted.</p>
-    </div>
-    <div class="tonight">
-      <div class="row"><span class="label">Tonight's rescue</span><span class="value">${esc(listNames(friends))}</span></div>
-      <div class="row"><span class="label">Why tonight?</span><span class="value">The farmer is planning a <b>${esc(init.excuse)}</b>.</span></div>
-    </div>
-    <ol class="chips">${chips}</ol>
-    <div class="meta">
-      ${streak > 0 ? `<span class="pill flame">🔥 ${streak}-night streak</span>` : '<span class="pill">Start a streak tonight</span>'}
-      ${init.herd.today > 0 ? `<span class="pill">🐮 ${init.herd.today.toLocaleString()} cows freed today</span>` : ''}
-    </div>
-    <button class="btn primary big" id="go">${allDone ? 'Play again' : firstOpen > 0 ? `Continue: stage ${firstOpen + 1}` : 'Start sneaking'}</button>
-    ${allDone ? '<button class="btn ghost" id="results">Tonight\'s results</button>' : ''}
-    ${offline ? '<p class="fine">Offline mode: scores are not saved.</p>' : ''}
-  `,
-    (root) => {
-      on(root, '#go', () => startStage(allDone ? 0 : Math.max(0, firstOpen)));
-      on(root, '#results', () => void showDayCard());
-    }
-  );
+  const status: string[] = [];
+  if (init.streak.current > 0) status.push(`<span class="streak">${init.streak.current} nights in a row</span>`);
+  if (init.herd.today > 0) status.push(`<span>${init.herd.today.toLocaleString()} cows freed by everyone tonight</span>`);
+  const label = allDone ? 'Play again' : firstOpen > 0 ? `Continue with stage ${firstOpen + 1}` : 'Start sneaking';
+  menu.innerHTML = `
+    <header class="menu-title">
+      <h1 class="logo" aria-label="Moo-ve Quietly"><span>Moo-ve</span><span>Quietly</span></h1>
+      <p class="night">Night ${init.day}, ${esc(dateLabel())}</p>
+    </header>
+    <section class="menu-panel" aria-label="Tonight's farm">
+      <p class="mission">Rescue your friends ${esc(listNames(friends))} without being seen.</p>
+      <p class="plans">The farmer has big plans for tomorrow: <b>${esc(init.excuse)}</b>.</p>
+      ${tonightsTwist ? `<p class="twist">Tonight's twist: <b>${esc(tonightsTwist.name)}</b>. ${esc(tonightsTwist.rule)}</p>` : ''}
+      <ol class="stage-row">${stages}</ol>
+      ${status.length ? `<p class="status">${status.join('')}</p>` : ''}
+      <button class="btn primary big" id="go">${esc(label)}</button>
+      ${allDone ? "<button class=\"btn ghost\" id=\"results\">See tonight's results</button>" : ''}
+      ${offline ? "<p class=\"fine\">Playing offline. Scores won't be saved.</p>" : ''}
+    </section>`;
+  menu.classList.remove('hidden');
+  menu.querySelector<HTMLButtonElement>('#go')?.focus({ preventScroll: true });
+  on(menu, '#go', () => startStage(next));
+  on(menu, '#results', () => void showDayCard());
+  showBackdrop(next, firstMenu);
+  firstMenu = false;
+  updateSafeArea();
+  // Re-measure once the entrance animation and the display font have settled.
+  window.setTimeout(updateSafeArea, 750);
+  void document.fonts?.ready.then(updateSafeArea);
 }
 
 // ---------- stages ----------
@@ -186,6 +262,8 @@ const touch = matchMedia('(pointer: coarse)').matches;
 
 function startStage(i: number) {
   hideCard();
+  menu.classList.add('hidden');
+  world.setDrift(false);
   stage?.dispose();
   stageIdx = i;
   const def = init.levels[i];
@@ -206,12 +284,15 @@ function startStage(i: number) {
   );
   updateHud();
   updateSafeArea();
+  const tw = twistOf(def);
   if (i === 0 && onboarding()) {
     setHint(touch ? 'Tap a glowing ring next to Bessie to move.' : 'Click a glowing ring, or use the arrow keys / WASD.');
+  } else if (tw && i === 0) {
+    setHint(tw.rule);
   } else if (def.friends.length > 1) {
-    setHint(`Free ${listNames(def.friends)}, then reach the gate.`);
+    setHint(`${listNames(def.friends)} are locked in the pens. Free them, then reach the gate.`);
   } else {
-    setHint(`Free ${def.friends[0] ?? 'your friend'}, then reach the gate.`);
+    setHint(`${def.friends[0] ?? 'Your friend'} is locked in the pen. Free her, then reach the gate.`);
   }
 }
 
@@ -225,9 +306,11 @@ function turnHints(t: TurnInfo, def: LevelDef) {
     return hintOnce(`freed${t.freedNow}`, `${name} joins the line.`);
   }
   if (allFreed && t.state.freed.length > 0) return hintOnce('gate', 'Now lead everyone to the gate!');
+  const tw = twistOf(def);
+  if (tw && stageIdx === 0 && first && t.state.t === 3) return hintOnce('twist', tw.rule);
   if (first) {
     if (t.state.t === 1) {
-      return hintOnce('light', 'Bright light: where they look now. Dim light: where they look next. Avoid both.');
+      return hintOnce('light', 'Solid light: where they look now. Striped light: where they look next. Avoid both.');
     }
     if (t.nextToDanger && t.state.t >= 2) {
       return hintOnce('wait', touch ? 'Need the farmer to pass first? Tap Wait.' : 'Need the farmer to pass first? Press Space to wait.');
@@ -236,20 +319,59 @@ function turnHints(t: TurnInfo, def: LevelDef) {
   }
 }
 
+const LOG_ENTRIES = {
+  farmer: [
+    'Spotted a cow in my lantern light. She was standing very still, like a statue. Suspicious.',
+    'Cow on the path. At night. Walking on tiptoe. Writing this down.',
+  ],
+  follower: [
+    'Saw a whole line of cows. The one at the back was not even trying to hide.',
+    'Counted the cows twice tonight. Got a different number. Investigating.',
+  ],
+  dog: ['Rex barked at the hay bales. Probably nothing. It was a cow.', 'Rex found a cow. Rex is a good boy.'],
+  bump: ['Walked straight into a cow. We both said sorry.', 'Bumped into a cow in the dark. She said moo. I said moo back.'],
+  sleeper: [
+    'Rex was having a lovely nap. Then a cow stopped right next to his nose.',
+    'Woke up to Rex barking at a cow. Rex is grumpy when he wakes up.',
+  ],
+  sneeze: [
+    "Heard a sneeze by the hay. Cows don't sneeze. Do they?",
+    'Somebody sneezed. I said bless you. Then I saw the cows.',
+  ],
+} as const;
+
 function showCaught(c: Caught) {
   setPlayUi(true);
-  const title = c.by === 'dog' ? 'Sniffed out!' : c.by === 'bump' ? 'Moo-ps. Walked right into them.' : 'Spotted by the lantern!';
-  const sub =
-    c.cow === 0
-      ? 'Bessie tried the statue trick. Nobody bought it.'
-      : 'One of your friends wandered into the light. The whole line counts.';
+  const pool =
+    c.by === 'dog'
+      ? LOG_ENTRIES.dog
+      : c.by === 'bump'
+        ? LOG_ENTRIES.bump
+        : c.by === 'sleeper'
+          ? LOG_ENTRIES.sleeper
+          : c.by === 'sneeze'
+            ? LOG_ENTRIES.sneeze
+            : c.cow > 0
+              ? LOG_ENTRIES.follower
+              : LOG_ENTRIES.farmer;
+  const moves = stage?.moveCount ?? 0;
+  const entry = pool[moves % pool.length] ?? pool[0];
+  const minutes = String(10 + ((moves * 3) % 50)).padStart(2, '0');
   hintOnce('caught', 'Getting caught is fine. Undo is free and unlimited.');
   showCard(
     `
     <div class="caught">
-      <div class="big-emoji" aria-hidden="true">${c.by === 'dog' ? '🐕' : '🏮'}</div>
-      <h2>${esc(title)}</h2>
-      <p>${esc(sub)}</p>
+      <p class="log-head">Farmer's log, 11:${minutes} pm</p>
+      <h2 class="log-entry">${esc(entry)}</h2>
+      <p class="log-aside">${
+        c.by === 'sleeper'
+          ? 'The dotted tiles wake the dog. Walk past them, never stop on them.'
+          : c.by === 'sneeze'
+            ? 'The pink rings show her earshot the turn before she sneezes.'
+            : c.cow === 0
+              ? 'Bessie got spotted.'
+              : 'Someone in your line got spotted. The whole herd has to stay hidden.'
+      }</p>
       <button class="btn primary big" id="undo">Undo last move</button>
       <button class="btn ghost" id="restart">Restart stage</button>
     </div>`,
@@ -262,7 +384,8 @@ function showCaught(c: Caught) {
         hideCard();
         stage?.restart();
       });
-    }
+    },
+    'notebook'
   );
 }
 
@@ -282,16 +405,12 @@ async function stageWon(moves: Dir[]) {
   showCard(
     `
     <div class="clear">
-      <div class="eyebrow">Stage ${stageIdx + 1} cleared</div>
+      ${rosette(stars)}
       <h2>${esc(def.name)}</h2>
-      <div class="stars s${stars}" aria-label="${stars} stars">${starStr(stars)
-        .split('')
-        .map((ch, i) => `<span style="animation-delay:${i * 120}ms">${ch}</span>`)
-        .join('')}</div>
-      <p class="stat"><b>${n}</b> moves · ★★★ at ${par}</p>
-      <p class="fine" id="best">${best.moves < n ? `Your best: ${best.moves} moves` : stars < 3 ? `${n - par} over par. A sneakier route exists…` : 'Perfect route. Ghost cow!'}</p>
+      <p class="stat"><b>${n}</b> moves, par ${par}</p>
+      <p class="fine" id="best">${best.moves < n ? `Your best is ${best.moves} moves.` : stars < 3 ? `${n - par} over par. There's a sneakier route.` : 'Par route. Nobody saw a thing.'}</p>
       <button class="btn primary big" id="next">${esc(nextLabel)}</button>
-      ${stars < 3 ? '<button class="btn ghost" id="retry">Retry for ★★★</button>' : ''}
+      ${stars < 3 ? '<button class="btn ghost" id="retry">Try for the blue ribbon</button>' : ''}
     </div>`,
     (root) => {
       on(root, '#next', () => (isLast ? void showDayCard() : startStage(stageIdx + 1)));
@@ -320,9 +439,9 @@ async function stageWon(moves: Dir[]) {
 
 // ---------- day result ----------
 async function showDayCard() {
-  stage?.dispose();
-  stage = null;
+  menu.classList.add('hidden');
   setPlayUi(false);
+  showBackdrop(Math.max(0, stageIdx), false);
   setHint(null);
   const done = results.filter((r): r is StageProgress => r !== null);
   const totalStars = done.reduce((s, r) => s + r.stars, 0);
@@ -345,25 +464,66 @@ async function showDayCard() {
     const rank = lb?.me?.rank ?? lastRank;
     return `
     <div class="day">
-      <div class="eyebrow">Night ${init.day} complete</div>
-      <h2>The herd is free!</h2>
-      <div class="stars big-total">${starStr(totalStars, 9)}</div>
-      <div class="grid3">
-        <div><b>${totalMoves}</b><span>moves</span></div>
-        <div><b>${rank ? `#${rank}` : '–'}</b><span>${lb ? `of ${lb.players}` : 'rank'}</span></div>
-        <div><b>${init.streak.current > 0 ? `🔥${init.streak.current}` : '–'}</b><span>streak</span></div>
-      </div>
-      ${init.herd.today > 0 ? `<p class="herd">The community freed <b>${init.herd.today.toLocaleString()}</b> cows today.</p>` : ''}
-      ${rows ? `<ol class="board">${rows}${meRow}</ol>` : offline ? '<p class="fine">Offline mode: no leaderboard.</p>' : '<p class="fine">Loading leaderboard…</p>'}
+      <h2>Night ${init.day}: the herd is free</h2>
+      <div class="ribbon-row">${results.map((r) => (r ? rosette(r.stars, 'small') : '<span class="rosette empty small"></span>')).join('')}</div>
+      <p class="chalk-sum"><b>${totalMoves}</b> moves${rank ? `, <b>#${rank}</b>${lb ? ` of ${lb.players}` : ''} tonight` : ''}${init.streak.current > 1 ? `, <b>${init.streak.current}</b> nights in a row` : ''}.${totalStars === 9 ? ' Three blue ribbons.' : ''}</p>
+      ${init.herd.today > 0 ? `<p class="herd">Everyone together freed <b>${init.herd.today.toLocaleString()}</b> cows tonight.</p>` : ''}
+      ${rows ? `<ol class="board">${rows}${meRow}</ol>` : offline ? '<p class="fine">Playing offline, so there is no board tonight.</p>' : '<p class="fine">Chalking up the board…</p>'}
       <p class="next">New farm in <b id="cd">${countdown()}</b></p>
-      <button class="btn primary big" id="again">Back to the farm</button>
+      ${
+        offline
+          ? ''
+          : shared
+            ? '<p class="shared-note">Your night is in the comments.</p>'
+            : '<button class="btn primary big" id="share">Share my night in the comments</button><p class="fine share-help">Posts your stars and move counts, never your route.</p>'
+      }
+      <button class="btn ${offline || shared ? 'primary big' : 'ghost'}" id="again">Back to the farm</button>
     </div>`;
   };
-  showCard(render(null), (root) => on(root, '#again', showStart));
+  let latest: LeaderboardResponse | null = null;
+  const mount = (root: HTMLElement) => {
+    on(root, '#again', showStart);
+    on(root, '#share', () => void shareNight(root));
+  };
+  const shareNight = async (root: HTMLElement) => {
+    const btn = root.querySelector<HTMLButtonElement>('#share');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Posting…';
+    }
+    const res = await postShare(init.day);
+    if (res.ok || res.message === 'You already shared tonight') {
+      shared = true;
+      sfx.moo();
+      showCard(render(latest), mount, 'chalk');
+      void toast('Posted! Scroll down to the comments to compare routes.');
+    } else {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Share my night in the comments';
+      }
+      void toast(res.message);
+    }
+  };
+  showCard(render(null), mount, 'chalk');
   if (offline) return;
   const lb = await fetchLeaderboard(init.day);
   if (lb.ok && !cardWrap.classList.contains('hidden') && cardBody.querySelector('.day')) {
-    showCard(render(lb.data), (root) => on(root, '#again', showStart));
+    latest = lb.data;
+    showCard(render(lb.data), mount, 'chalk');
+  }
+}
+
+let shared = false;
+
+/** Reddit's native toast when running inside Reddit; a hint-line message otherwise. */
+async function toast(text: string) {
+  try {
+    const { showToast } = await import('@devvit/web/client');
+    showToast(text);
+  } catch {
+    setHint(text);
+    window.setTimeout(() => setHint(null), 3500);
   }
 }
 window.setInterval(() => {
@@ -389,6 +549,13 @@ const KEYS: Record<string, Dir> = {
 };
 window.addEventListener('keydown', (e) => {
   unlockAudio();
+  if (!menu.classList.contains('hidden')) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      document.getElementById('go')?.click();
+    }
+    return;
+  }
   if (!cardWrap.classList.contains('hidden')) {
     if (e.key === 'z' || e.key === 'Z') document.getElementById('undo')?.click();
     if (e.key === 'r' || e.key === 'R') document.getElementById('restart')?.click();

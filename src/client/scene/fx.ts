@@ -1,0 +1,153 @@
+// Particle bursts for game feel: dust puffs, freed-friend sparkle, win confetti.
+// Visual only: never touches game state. Particles shrink to nothing instead of fading,
+// so they can share materials (cheap on phones).
+import * as THREE from 'three';
+import type { World } from './world';
+
+type Particle = {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  spin: THREE.Vector3;
+  life: number;
+  age: number;
+  size: number;
+  gravity: number;
+  drag: number;
+};
+
+export type BurstOptions = {
+  count: number;
+  colors: number[];
+  speed: number;
+  /** 0 = flat ring outward, 1 = mostly upward. */
+  up: number;
+  size: number;
+  life: number;
+  gravity?: number;
+  drag?: number;
+  shape?: 'cube' | 'ball';
+};
+
+export type Fx = {
+  burst: (at: THREE.Vector3, o: BurstOptions) => void;
+  dust: (at: THREE.Vector3, big?: boolean) => void;
+  sparkle: (at: THREE.Vector3) => void;
+  confetti: (at: THREE.Vector3) => void;
+};
+
+const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+export function createFx(world: World): Fx {
+  const cube = new THREE.BoxGeometry(1, 1, 1);
+  const ball = new THREE.IcosahedronGeometry(0.6, 0);
+  const mats = new Map<number, THREE.MeshBasicMaterial>();
+  const matFor = (c: number) => {
+    let m = mats.get(c);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ color: c });
+      mats.set(c, m);
+    }
+    return m;
+  };
+  const MAX = 160;
+  const live: Particle[] = [];
+  const pool: THREE.Mesh[] = [];
+  const group = new THREE.Group();
+  world.scene.add(group);
+
+  world.onFrame((dt) => {
+    for (let i = live.length - 1; i >= 0; i--) {
+      const p = live[i];
+      if (!p) continue;
+      p.age += dt;
+      const k = p.age / p.life;
+      if (k >= 1) {
+        live.splice(i, 1);
+        p.mesh.visible = false;
+        pool.push(p.mesh);
+        continue;
+      }
+      p.vel.y += p.gravity * dt;
+      p.vel.multiplyScalar(Math.max(0, 1 - p.drag * dt));
+      p.mesh.position.addScaledVector(p.vel, dt);
+      if (p.mesh.position.y < 0.13 && p.vel.y < 0) {
+        p.mesh.position.y = 0.13;
+        p.vel.y *= -0.35;
+        p.vel.x *= 0.6;
+        p.vel.z *= 0.6;
+      }
+      p.mesh.rotation.x += p.spin.x * dt;
+      p.mesh.rotation.y += p.spin.y * dt;
+      // grow fast, then shrink away (ease-out)
+      const s = k < 0.15 ? k / 0.15 : 1 - Math.pow((k - 0.15) / 0.85, 2);
+      p.mesh.scale.setScalar(Math.max(0.001, p.size * s));
+    }
+  });
+
+  const burst = (at: THREE.Vector3, o: BurstOptions) => {
+    const count = reduced() ? Math.ceil(o.count / 3) : o.count;
+    for (let i = 0; i < count; i++) {
+      if (live.length >= MAX) break;
+      const geo = o.shape === 'ball' ? ball : cube;
+      let mesh = pool.pop();
+      if (!mesh) {
+        mesh = new THREE.Mesh(geo, matFor(o.colors[0] ?? 0xffffff));
+        group.add(mesh);
+      }
+      mesh.geometry = geo;
+      mesh.material = matFor(o.colors[i % o.colors.length] ?? 0xffffff);
+      mesh.visible = true;
+      mesh.position.copy(at);
+      mesh.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+      const a = Math.random() * Math.PI * 2;
+      const outward = 1 - o.up;
+      const sp = o.speed * (0.6 + Math.random() * 0.6);
+      live.push({
+        mesh,
+        vel: new THREE.Vector3(Math.cos(a) * sp * outward, sp * (o.up + Math.random() * 0.3), Math.sin(a) * sp * outward),
+        spin: new THREE.Vector3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, 0),
+        life: o.life * (0.75 + Math.random() * 0.5),
+        age: 0,
+        size: o.size * (0.7 + Math.random() * 0.6),
+        gravity: o.gravity ?? 0,
+        drag: o.drag ?? 0,
+      });
+    }
+  };
+
+  return {
+    burst,
+    dust: (at, big = false) =>
+      burst(at.clone().setY(0.16), {
+        count: big ? 14 : 5,
+        colors: [0x8fa58f, 0x9fb59a, 0x7b8f7a],
+        speed: big ? 2.2 : 1.1,
+        up: 0.15,
+        size: big ? 0.11 : 0.07,
+        life: big ? 0.55 : 0.32,
+        drag: 5,
+        shape: 'ball',
+      }),
+    sparkle: (at) =>
+      burst(at.clone().setY(0.5), {
+        count: 16,
+        colors: [0xffd257, 0xfff6e3, 0xf2a7b4, 0xe7c66b],
+        speed: 3,
+        up: 0.75,
+        size: 0.08,
+        life: 0.9,
+        gravity: -7,
+      }),
+    confetti: (at) =>
+      burst(at.clone().setY(0.6), {
+        count: 36,
+        colors: [0xffd257, 0x5cbf67, 0xf2a7b4, 0x7fb6ff, 0xfff6e3, 0xf29b2c],
+        speed: 4.2,
+        up: 0.8,
+        size: 0.09,
+        life: 1.4,
+        gravity: -6,
+        drag: 0.6,
+      }),
+  };
+}

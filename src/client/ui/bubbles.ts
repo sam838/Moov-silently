@@ -19,8 +19,14 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
     window.setTimeout(() => b.el.remove(), 200);
   };
 
+  type Placed = { b: Bubble; x: number; bottom: number; w: number; h: number; visible: boolean };
+  const GAP = 6;
+  const overlaps = (a: Placed, c: Placed) =>
+    a.x < c.x + c.w + GAP && c.x < a.x + a.w + GAP && a.bottom - a.h < c.bottom + GAP && c.bottom - c.h < a.bottom + GAP;
+
   world.onFrame(() => {
     const now = performance.now();
+    const placed: Placed[] = [];
     for (let i = live.length - 1; i >= 0; i--) {
       const b = live[i];
       if (!b) continue;
@@ -33,11 +39,26 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
       tmp.y += b.height;
       const p = world.project(tmp);
       // Keep bubbles fully on screen (the tail stays roughly over the speaker).
-      const half = b.el.offsetWidth / 2;
-      const x = Math.min(Math.max(p.x, half + 6), window.innerWidth - half - 6);
-      const y = Math.max(p.y, b.el.offsetHeight + 70);
-      b.el.style.transform = `translate(${Math.round(x - half)}px, ${Math.round(y)}px) translate(0, -100%)`;
-      b.el.style.visibility = p.visible ? 'visible' : 'hidden';
+      const w = b.el.offsetWidth;
+      const h = b.el.offsetHeight;
+      const x = Math.min(Math.max(p.x - w / 2, 6), window.innerWidth - w - 6);
+      placed.push({ b, x, bottom: Math.max(p.y, h + 70), w, h, visible: p.visible });
+    }
+    // Never let bubbles cover each other: lowest bubble keeps its spot, the ones above
+    // it are lifted until they clear (a stacked conversation instead of a pile-up).
+    placed.sort((a, c) => c.bottom - a.bottom);
+    for (let i = 0; i < placed.length; i++) {
+      const cur = placed[i];
+      if (!cur) continue;
+      for (let guard = 0; guard < 8; guard++) {
+        const hit = placed.slice(0, i).find((o) => overlaps(cur, o));
+        if (!hit) break;
+        cur.bottom = hit.bottom - hit.h - GAP;
+      }
+    }
+    for (const q of placed) {
+      q.b.el.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.bottom)}px) translate(0, -100%)`;
+      q.b.el.style.visibility = q.visible ? 'visible' : 'hidden';
     }
   });
 

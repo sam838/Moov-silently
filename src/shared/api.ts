@@ -46,4 +46,7 @@ export type LeaderboardResponse = {
   players: number;
 };
 
+export type ShareRequest = { day: number };
+export type ShareResponse = { type: 'share'; ok: true; commentUrl: string | null; text: string };
+
 export type ErrorResponse = { status: 'error'; message: string };

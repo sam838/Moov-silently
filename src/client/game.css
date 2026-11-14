@@ -1,17 +1,40 @@
+@import '@fontsource/ultra/latin-400.css';
+@import '@fontsource-variable/bitter/wght.css';
+
+/*
+  Moo-ve Quietly UI: everything you touch is something you'd find on a farm at night.
+  Material = meaning:
+    wood plank    -> controls and fixtures (HUD, buttons you press)
+    kraft paper   -> messages (hints, the menu notice, stage results)
+    notebook      -> the farmer's log (getting caught)
+    chalkboard    -> the public board everyone reads (nightly results, leaderboard)
+    prize rosette -> stars (county-fair ribbons: blue 1st, red 2nd, white 3rd)
+*/
 :root {
-  --night: #101c33;
-  --night-2: #172a4a;
-  --ink: #fff6e3;
-  --ink-dim: #b9c3da;
-  --lantern: #ffc861;
-  --lantern-deep: #f29b2c;
-  --grass: #5cbf67;
-  --danger: #ff6b5b;
-  --card: rgba(14, 24, 44, 0.94);
-  --line: rgba(255, 246, 227, 0.14);
+  --night: #0f1a30;
+  --plank: #7a5634;
+  --plank-dark: #4b321e;
+  --sign-ink: #f3e6c8; /* cream paint on wood */
+  --kraft: #e9d6ab;
+  --ink: #2b2117;
+  --ink-soft: #5d4b36;
+  --barn: #8e2b26;
+  --barn-deep: #4a1418;
+  --lantern: #f6b94a;
+  --lantern-edge: #9a6516;
+  --chalkboard: #26332b;
+  --chalk: #ecebe3;
+  --chalk-soft: #b9bdb3;
+  --ribbon-blue: #2f5fa8;
+  --grass: #4f9a52;
+  --moon: #f6efd9;
+  --hay: #e7c66b;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --font: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --font: 'Bitter Variable', 'Bitter', Georgia, 'Times New Roman', serif;
+  --display: 'Ultra', 'Rockwell Extra Bold', 'Rockwell', Georgia, serif;
+  /* hand-cut corners: never one perfect radius */
+  --cut: 7px 10px 6px 9px;
 }
 
 * {
@@ -20,21 +43,22 @@
   padding: 0;
   -webkit-tap-highlight-color: transparent;
 }
-
 html,
 body {
   width: 100%;
   height: 100%;
   overflow: hidden;
   background: var(--night);
-  color: var(--ink);
+  color: var(--sign-ink);
   font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
   overscroll-behavior: none;
 }
-
 #scene {
   position: fixed;
   inset: 0;
@@ -43,11 +67,17 @@ body {
   display: block;
   touch-action: none;
 }
-
 .hidden {
   display: none !important;
 }
-
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 button {
   font: inherit;
   color: inherit;
@@ -56,70 +86,121 @@ button {
   cursor: pointer;
 }
 button:focus-visible {
-  outline: 2px solid var(--lantern);
-  outline-offset: 2px;
+  outline: 3px solid var(--moon);
+  outline-offset: 3px;
 }
 svg {
   width: 22px;
   height: 22px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2.2;
+  stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-/* ---------- HUD ---------- */
+/* ---------- wood: HUD sign, control boards, mute ---------- */
+.hud,
+.ctl,
+.mute {
+  background:
+    repeating-linear-gradient(177deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.06) 0 2px, transparent 2px 29px),
+    var(--plank);
+  border: 2px solid var(--plank-dark);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.1),
+    0 4px 0 var(--plank-dark),
+    0 10px 20px rgba(0, 0, 0, 0.35);
+  color: var(--sign-ink);
+}
+
 .hud {
   position: fixed;
   top: calc(10px + var(--safe-top));
   left: 10px;
-  right: 60px;
+  right: 62px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px 8px 6px;
-  background: rgba(10, 18, 34, 0.72);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  gap: 8px;
+  padding: 7px 16px 7px 4px;
+  border-radius: var(--cut);
   z-index: 5;
+}
+/* two nail heads */
+.hud::before,
+.hud::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #cbb48c;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+.hud::before {
+  left: 7px;
+}
+.hud::after {
+  right: 7px;
+}
+.hud .icon-btn {
+  color: var(--sign-ink);
 }
 .hud-left {
   flex: 1;
   min-width: 0;
 }
-.hud-stage {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-dim);
+/* fence-post tally of tonight's 3 stages */
+.tally {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.tally i {
+  width: 16px;
+  height: 6px;
+  border-radius: 2px;
+  background: rgba(243, 230, 200, 0.22);
+}
+.tally i.done {
+  background: var(--hay);
+}
+.tally i.on {
+  background: var(--sign-ink);
 }
 .hud-name {
-  font-weight: 800;
-  font-size: 17px;
+  font-family: var(--display);
+  font-size: 18px;
+  line-height: 1.05;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
 }
 .hud-right {
   text-align: right;
 }
 .hud-moves {
-  font-weight: 800;
-  font-size: 20px;
+  font-family: var(--display);
+  font-size: 22px;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
-  line-height: 1.1;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
 }
 .hud-moves small {
-  font-size: 11px;
+  font-family: var(--font);
+  font-size: 12px;
   font-weight: 600;
-  color: var(--ink-dim);
+  text-shadow: none;
+  opacity: 0.8;
 }
 .hud-par {
-  font-size: 12px;
-  color: var(--lantern);
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--hay);
 }
 
 .icon-btn {
@@ -127,23 +208,20 @@ svg {
   height: 44px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
-  color: var(--ink);
+  border-radius: 8px;
   flex: none;
 }
 .icon-btn:active {
-  transform: scale(0.94);
+  transform: translateY(2px);
 }
 .mute {
   position: fixed;
   top: calc(10px + var(--safe-top));
   right: 10px;
-  background: rgba(10, 18, 34, 0.72);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  height: 52px;
-  width: 44px;
-  z-index: 6;
+  width: 46px;
+  height: 50px;
+  border-radius: 9px 6px 10px 7px;
+  z-index: 9;
 }
 .mute .x {
   display: none;
@@ -155,40 +233,52 @@ svg {
   display: inline;
 }
 .mute.off {
-  color: var(--ink-dim);
+  color: rgba(243, 230, 200, 0.6);
 }
 
-/* ---------- hint ---------- */
+/* ---------- hint: a kraft paper tag ---------- */
 .hint {
   position: fixed;
   left: 50%;
-  bottom: calc(96px + var(--safe-bottom));
+  bottom: calc(92px + var(--safe-bottom));
   transform: translateX(-50%);
-  max-width: min(92vw, 440px);
+  max-width: min(90vw, 440px);
   width: max-content;
-  padding: 9px 14px;
-  background: rgba(255, 246, 227, 0.96);
-  color: #1d2438;
-  font-weight: 700;
-  font-size: 14px;
+  padding: 9px 16px 9px 30px;
+  background: var(--kraft);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 15px;
   line-height: 1.3;
-  text-align: center;
-  border-radius: 14px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  clip-path: polygon(16px 0, 100% 0, 100% 100%, 16px 100%, 0 50%);
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.4));
   z-index: 5;
   pointer-events: none;
 }
-.hint.pop {
-  animation: pop 260ms cubic-bezier(0.2, 1.6, 0.4, 1);
+/* punched hole */
+.hint::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--night);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.5);
 }
-@keyframes pop {
+.hint.pop {
+  animation: tag-swing 420ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes tag-swing {
   from {
-    transform: translateX(-50%) scale(0.85);
+    transform: translateX(-50%) translateY(10px);
     opacity: 0;
   }
 }
 
-/* ---------- controls ---------- */
+/* ---------- controls: three boards; Wait is painted lantern gold ---------- */
 .controls {
   position: fixed;
   left: 50%;
@@ -199,32 +289,38 @@ svg {
   z-index: 5;
 }
 .ctl {
-  min-width: 84px;
+  min-width: 86px;
   height: 64px;
   padding: 6px 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  background: rgba(10, 18, 34, 0.8);
-  border: 1px solid var(--line);
-  border-radius: 18px;
+  gap: 2px;
+  border-radius: var(--cut);
   font-weight: 700;
-  font-size: 13px;
-  transition: transform 80ms;
+  font-size: 14px;
+  transition: transform 70ms;
 }
 .ctl.wait {
-  background: linear-gradient(180deg, #ffd37a, var(--lantern-deep));
-  color: #2a1a05;
-  border-color: transparent;
-  min-width: 96px;
+  min-width: 100px;
+  background: var(--lantern); /* painted board: flat paint, no grain */
+  border-color: var(--lantern-edge);
+  color: #2b1a07;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.3),
+    0 4px 0 var(--lantern-edge),
+    0 10px 20px rgba(0, 0, 0, 0.35);
 }
 .ctl:active {
-  transform: scale(0.94);
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--plank-dark);
+}
+.ctl.wait:active {
+  box-shadow: 0 1px 0 var(--lantern-edge);
 }
 
-/* ---------- speech bubbles ---------- */
+/* ---------- speech bubbles: ink-outlined, comic style ---------- */
 .bubble-layer {
   position: fixed;
   inset: 0;
@@ -236,40 +332,49 @@ svg {
   position: absolute;
   left: 0;
   top: 0;
-  max-width: 190px;
-  padding: 6px 10px;
+  max-width: 200px;
+  padding: 6px 11px;
   background: #fffaf0;
-  color: #1d2438;
-  font-weight: 700;
-  font-size: 13px;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 16px 14px 15px 13px;
+  font-weight: 600;
+  font-size: 14px;
   line-height: 1.25;
   text-align: center;
-  border-radius: 12px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-  white-space: normal;
   width: max-content;
   animation: bubble-in 220ms cubic-bezier(0.2, 1.6, 0.4, 1);
   transition: opacity 200ms;
 }
+.bubble::before,
 .bubble::after {
   content: '';
   position: absolute;
   left: 50%;
-  bottom: -6px;
-  margin-left: -6px;
-  border: 6px solid transparent;
+  border: solid transparent;
   border-bottom: 0;
+}
+.bubble::before {
+  bottom: -10px;
+  margin-left: -8px;
+  border-width: 10px 8px 0;
+  border-top-color: var(--ink);
+}
+.bubble::after {
+  bottom: -6px;
+  margin-left: -5px;
+  border-width: 7px 5px 0;
   border-top-color: #fffaf0;
 }
 .bubble.shout {
-  background: var(--danger);
-  color: #fff;
+  background: var(--barn);
+  color: var(--sign-ink);
+  font-family: var(--display);
   font-size: 22px;
-  font-weight: 900;
-  padding: 2px 12px;
+  padding: 0 12px 2px;
 }
 .bubble.shout::after {
-  border-top-color: var(--danger);
+  border-top-color: var(--barn);
 }
 .bubble.out {
   opacity: 0;
@@ -281,7 +386,7 @@ svg {
   }
 }
 
-/* ---------- cards ---------- */
+/* ---------- cards: the material lives on a clipped ::before; the card casts the shadow ---------- */
 .card-wrap {
   position: fixed;
   inset: 0;
@@ -289,266 +394,328 @@ svg {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(16px + var(--safe-top)) 16px calc(16px + var(--safe-bottom));
-  background: radial-gradient(ellipse at 50% 40%, rgba(16, 28, 51, 0.35), rgba(6, 10, 20, 0.75));
+  padding: calc(20px + var(--safe-top)) 16px calc(16px + var(--safe-bottom));
+  background: rgba(6, 10, 20, 0.55);
   overflow-y: auto;
   touch-action: pan-y;
 }
 .card {
-  width: min(100%, 400px);
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 390px);
   margin: auto;
-  padding: 22px 20px 18px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 24px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  padding: 26px 22px 18px;
   text-align: center;
-  animation: card-in 280ms cubic-bezier(0.2, 1.3, 0.4, 1);
+  filter: drop-shadow(0 16px 26px rgba(0, 0, 0, 0.5));
+  animation: card-in 300ms cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
 }
 @keyframes card-in {
   from {
     opacity: 0;
-    transform: translateY(18px) scale(0.96);
+    transform: translateY(16px);
   }
 }
-.eyebrow {
-  font-size: 12px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--lantern);
-  font-weight: 700;
-}
-.title {
-  font-size: clamp(32px, 9vw, 42px);
-  font-weight: 900;
-  line-height: 1;
-  margin: 6px 0 8px;
-  letter-spacing: -0.01em;
-  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
-}
-.lede {
-  color: var(--ink-dim);
-  font-size: 15px;
-  line-height: 1.35;
-}
 .card h2 {
-  font-size: 24px;
-  font-weight: 900;
-  margin: 4px 0 6px;
-  line-height: 1.15;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 1.12;
+  margin: 6px 0;
 }
 .card p {
-  color: var(--ink-dim);
-  line-height: 1.35;
+  line-height: 1.4;
 }
-.tonight {
-  margin: 16px 0 12px;
-  text-align: left;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  overflow: hidden;
-}
-.tonight .row {
-  display: flex;
-  gap: 10px;
-  padding: 10px 12px;
+.fine {
   font-size: 14px;
+  margin-top: 4px;
 }
-.tonight .row + .row {
-  border-top: 1px solid var(--line);
+
+/* paper: kraft with a torn top edge */
+.card.paper {
+  color: var(--ink);
 }
-.tonight .label {
-  flex: 0 0 104px;
-  color: var(--ink-dim);
+.card.paper::before {
+  background:
+    radial-gradient(ellipse at 30% 20%, rgba(255, 255, 255, 0.25), transparent 60%),
+    var(--kraft);
+  clip-path: polygon(
+    0 9px, 4% 3px, 8% 8px, 13% 1px, 17% 7px, 22% 2px, 27% 9px, 31% 3px, 36% 6px, 41% 0, 46% 8px,
+    51% 2px, 56% 7px, 61% 1px, 66% 9px, 71% 3px, 76% 6px, 81% 0, 86% 8px, 91% 2px, 96% 7px, 100% 3px,
+    100% 100%, 0 100%
+  );
 }
-.tonight .value b {
-  color: var(--lantern);
+.card.paper .fine {
+  color: var(--ink-soft);
 }
-.chips {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0 0 12px;
-}
-.chip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.04);
-  border-radius: 12px;
-  font-size: 14px;
+
+/* notebook: the farmer's log, lined page with a red margin and spiral holes.
+   Text uses a 28px baseline grid that starts where the first ruled line row starts (30px),
+   so every line of writing sits on a ruled line instead of being crossed by one. */
+.card.notebook {
+  color: var(--ink);
   text-align: left;
+  padding: 30px 22px 14px 52px;
+  --rule: 28px;
 }
-.chip-n {
-  width: 24px;
-  height: 24px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1);
-  font-weight: 800;
-  font-size: 12px;
+.card.notebook::before {
+  border-radius: 4px;
+  background:
+    radial-gradient(circle at 12px 12px, var(--night) 4px, transparent 5px) 6px 0 / 26px 24px repeat-x,
+    linear-gradient(90deg, transparent 38px, #d97d75 38px 40px, transparent 40px),
+    repeating-linear-gradient(transparent 0 calc(var(--rule) - 1px), #bcd0e8 calc(var(--rule) - 1px) var(--rule)) 0 30px,
+    #fbf7ec;
 }
-.chip.done .chip-n {
-  background: var(--grass);
-  color: #0d2312;
+.card.notebook p,
+.card.notebook h2 {
+  line-height: var(--rule);
+  margin: 0;
 }
-.chip-name {
-  flex: 1;
-  font-weight: 700;
-}
-.chip-stars {
-  color: var(--lantern);
-  letter-spacing: 1px;
-}
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  margin-bottom: 16px;
-}
-.pill {
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
+.log-head {
   font-size: 13px;
-  color: var(--ink-dim);
+  font-weight: 700;
+  color: var(--barn);
 }
-.pill.flame {
-  color: #ffd9a0;
-  background: rgba(242, 155, 44, 0.18);
+.card.notebook .log-entry {
+  font-family: var(--font);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 20px;
 }
+.log-aside {
+  font-size: 15px;
+  color: var(--ink-soft);
+  margin-bottom: var(--rule) !important;
+}
+/* buttons on the page are solid, so they cover the rules cleanly */
+.card.notebook .btn.ghost {
+  background: #fbf7ec;
+}
+
+/* chalk: the farm-stand board in a wooden frame */
+.card.chalk {
+  color: var(--chalk);
+  padding: 30px 26px 22px;
+}
+.card.chalk::before {
+  border-radius: 6px;
+  background:
+    radial-gradient(ellipse at 20% 30%, rgba(255, 255, 255, 0.06), transparent 45%),
+    radial-gradient(ellipse at 80% 75%, rgba(255, 255, 255, 0.05), transparent 40%),
+    var(--chalkboard);
+  box-shadow:
+    inset 0 0 0 11px var(--plank),
+    inset 0 0 0 13px var(--plank-dark),
+    inset 0 0 22px 14px rgba(0, 0, 0, 0.35);
+}
+.card.chalk h2 {
+  color: var(--chalk);
+  text-shadow: 0 0 1px rgba(236, 235, 227, 0.8);
+}
+.card.chalk .fine,
+.card.chalk p {
+  color: var(--chalk-soft);
+}
+.card.chalk b {
+  color: var(--chalk);
+}
+
+/* ---------- buttons ---------- */
 .btn {
   display: block;
   width: 100%;
   min-height: 48px;
-  border-radius: 16px;
-  font-weight: 800;
-  font-size: 16px;
   margin-top: 8px;
-  transition: transform 80ms;
-}
-.btn:active {
-  transform: scale(0.97);
+  border-radius: var(--cut);
+  font-weight: 700;
+  font-size: 16px;
+  transition: transform 70ms;
 }
 .btn.primary {
-  background: linear-gradient(180deg, #ffd37a, var(--lantern-deep));
-  color: #2a1a05;
-  box-shadow: 0 6px 0 #b36a12, 0 10px 24px rgba(242, 155, 44, 0.3);
+  background: var(--lantern);
+  color: #2b1a07;
+  border: 2px solid var(--lantern-edge);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.3),
+    0 4px 0 var(--lantern-edge);
 }
 .btn.primary:active {
-  box-shadow: 0 3px 0 #b36a12;
   transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--lantern-edge);
 }
 .btn.big {
   min-height: 56px;
   font-size: 18px;
-  margin-top: 4px;
-  margin-bottom: 8px;
+  margin: 6px 0 8px;
 }
 .btn.ghost {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--line);
+  border: 2px solid currentColor;
+  opacity: 0.85;
 }
-.fine {
-  font-size: 13px;
-  margin-top: 6px;
+.btn.ghost:active {
+  transform: translateY(2px);
 }
-.stars {
-  font-size: 46px;
-  color: var(--lantern);
-  letter-spacing: 4px;
-  margin: 6px 0 2px;
-  text-shadow: 0 0 18px rgba(255, 200, 97, 0.45);
+.btn:disabled {
+  opacity: 0.7;
+  cursor: progress;
 }
-.stars span {
+
+/* ---------- prize rosette (stars), sized in em so one rule set scales ---------- */
+.rosette {
+  position: relative;
   display: inline-block;
-  animation: star-in 420ms cubic-bezier(0.2, 1.8, 0.4, 1) both;
+  font-size: 10px;
+  width: 12em;
+  height: 15.5em;
+  --rib: var(--ribbon-blue);
+  --rib-dark: #22457c;
+  --face-ink: var(--sign-ink);
 }
-@keyframes star-in {
-  from {
-    transform: scale(0) rotate(-40deg);
-    opacity: 0;
-  }
+.rosette.r2 {
+  --rib: #b8322b;
+  --rib-dark: #87231e;
 }
-.stars.big-total {
-  font-size: 26px;
-  letter-spacing: 2px;
+.rosette.r1 {
+  --rib: #efe9da;
+  --rib-dark: #cfc6b2;
+  --face-ink: var(--ink);
 }
-.stat {
-  font-size: 16px;
+.rosette.small {
+  font-size: 4.6px;
 }
-.stat b {
-  color: var(--ink);
-  font-size: 20px;
+.rosette .petals {
+  position: absolute;
+  left: 0.5em;
+  top: 0;
+  width: 11em;
+  height: 11em;
+  border-radius: 50%;
+  background: repeating-conic-gradient(var(--rib) 0 9deg, var(--rib-dark) 9deg 18deg);
+  box-shadow: 0 0.3em 0 rgba(0, 0, 0, 0.25);
 }
-.big-emoji {
-  font-size: 46px;
-  line-height: 1;
-  margin-bottom: 6px;
-}
-.caught p {
-  margin-bottom: 14px;
-}
-.grid3 {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin: 12px 0;
-}
-.grid3 div {
-  padding: 10px 4px;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 14px;
+.rosette .face {
+  position: absolute;
+  left: 2.6em;
+  top: 2.1em;
+  width: 6.8em;
+  height: 6.8em;
+  border-radius: 50%;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--rib);
+  border: 0.45em solid #d9a520;
+  color: var(--face-ink);
 }
-.grid3 b {
+.rosette .face b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 2.4em;
+  line-height: 1;
+}
+.rosette .face i {
+  font-style: normal;
+  font-size: 1.1em;
+  letter-spacing: 0.1em;
+  margin-top: 0.2em;
+}
+.rosette .tail {
+  position: absolute;
+  top: 8.5em;
+  width: 3.4em;
+  height: 6.8em;
+  background: var(--rib);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+}
+.rosette .tail.tl {
+  left: 3em;
+  transform: rotate(14deg);
+  background: var(--rib-dark);
+}
+.rosette .tail.tr {
+  right: 3em;
+  transform: rotate(-14deg);
+}
+.rosette.empty {
+  border: 0.5em dashed rgba(236, 235, 227, 0.35);
+  border-radius: 50%;
+  width: 11em;
+  height: 11em;
+  margin: 0 0.5em 4.5em;
+}
+.clear .rosette {
+  margin: -6px 0 2px;
+  transform-origin: 50% 0;
+  animation: pin-up 820ms cubic-bezier(0.25, 1.6, 0.4, 1) both;
+}
+/* the one orchestrated moment: the ribbon gets pinned up and swings to rest */
+@keyframes pin-up {
+  0% {
+    opacity: 0;
+    transform: translateY(-40px) rotate(-28deg) scale(0.6);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(0) rotate(12deg) scale(1.04);
+  }
+  70% {
+    transform: rotate(-6deg);
+  }
+}
+.stat {
+  font-size: 17px;
+}
+.stat b {
+  font-family: var(--display);
+  font-weight: 400;
   font-size: 22px;
-  font-weight: 900;
 }
-.grid3 span {
-  font-size: 12px;
-  color: var(--ink-dim);
+
+/* ---------- nightly results (chalkboard) ---------- */
+.ribbon-row {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 8px 0 6px;
+}
+.chalk-sum {
+  font-size: 17px;
+  margin-bottom: 8px;
 }
 .herd {
-  font-size: 14px;
+  font-size: 15px;
   margin-bottom: 10px;
-}
-.herd b {
-  color: var(--grass);
 }
 .board {
   list-style: none;
   text-align: left;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  overflow: hidden;
-  margin-bottom: 10px;
-  font-size: 14px;
+  margin: 4px 0 10px;
+  font-size: 15px;
 }
 .board li {
   display: flex;
   gap: 10px;
-  padding: 7px 12px;
-}
-.board li:nth-child(odd) {
-  background: rgba(255, 255, 255, 0.03);
+  padding: 5px 4px;
+  border-bottom: 1px dashed rgba(236, 235, 227, 0.22);
 }
 .board li.me {
-  background: rgba(255, 200, 97, 0.16);
+  color: var(--hay);
   font-weight: 800;
 }
 .board li.gap {
-  border-top: 1px dashed var(--line);
+  border-top: 1px dashed rgba(236, 235, 227, 0.4);
+  margin-top: 4px;
 }
 .board .rk {
   width: 28px;
-  color: var(--ink-dim);
   font-variant-numeric: tabular-nums;
+  opacity: 0.75;
 }
 .board .nm {
   flex: 1;
@@ -559,12 +726,17 @@ svg {
 .board .mv {
   font-variant-numeric: tabular-nums;
 }
-.next {
-  font-size: 14px;
+.day .next {
+  font-size: 15px;
   margin-bottom: 6px;
 }
-.next b {
-  color: var(--ink);
+.share-help {
+  margin: -2px 0 8px;
+}
+.shared-note {
+  margin: 4px 0 8px;
+  color: var(--hay) !important;
+  font-weight: 800;
 }
 
 /* ---------- loading ---------- */
@@ -575,7 +747,7 @@ svg {
   place-items: center;
   background: var(--night);
   z-index: 20;
-  color: var(--ink-dim);
+  color: var(--sign-ink);
   font-weight: 700;
 }
 .loading-inner {
@@ -596,23 +768,348 @@ svg {
   }
 }
 
-/* Landscape phones / short screens: tighter chrome */
-@media (max-height: 520px) {
+/* ---------- main menu: barn-sign title over the live farm, a pinned kraft notice ---------- */
+.menu {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  padding: calc(14px + var(--safe-top)) 16px calc(14px + var(--safe-bottom));
+  overflow-y: auto;
+  pointer-events: none;
+}
+.menu > * {
+  pointer-events: auto;
+}
+.menu-title {
+  padding: 4px 56px 0 4px;
+}
+.logo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  font-family: var(--display);
+  font-weight: 400;
+  /* scales with width AND height, so a short window never squeezes the notice into it */
+  font-size: clamp(38px, min(13.5vw, 8.5vh), 76px);
+  line-height: 0.95;
+  color: var(--moon);
+  text-shadow:
+    0 2px 0 var(--barn),
+    0 4px 0 var(--barn),
+    0 6px 0 var(--barn-deep),
+    0 14px 26px rgba(0, 0, 0, 0.55);
+  transform: rotate(-3deg);
+  transform-origin: left bottom;
+  animation: sign-in 760ms cubic-bezier(0.25, 1.5, 0.45, 1) both;
+}
+.logo span {
+  white-space: nowrap; /* never break "Moo-ve" at its hyphen */
+}
+.logo span:last-child {
+  margin-left: 0.55em;
+}
+@keyframes sign-in {
+  from {
+    opacity: 0;
+    transform: translateY(-40px) rotate(-11deg);
+  }
+}
+.night {
+  margin-top: 14px;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--hay);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+.menu-panel {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  flex: none;
+  margin: 0 auto;
+  padding: 22px 18px 12px;
+  text-align: left;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 25% 15%, rgba(255, 255, 255, 0.28), transparent 55%),
+    var(--kraft);
+  border-radius: 3px 5px 4px 6px;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5);
+  animation: panel-in 420ms 240ms cubic-bezier(0.2, 1, 0.4, 1) both;
+}
+/* two pins holding the notice up */
+.menu-panel::before,
+.menu-panel::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--barn);
+  box-shadow:
+    inset -2px -2px 0 rgba(0, 0, 0, 0.3),
+    0 2px 2px rgba(0, 0, 0, 0.35);
+}
+.menu-panel::before {
+  left: 12px;
+}
+.menu-panel::after {
+  right: 12px;
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.mission {
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.menu-panel .plans {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+.plans b {
+  color: var(--barn);
+  font-weight: 700;
+}
+/* tonight's twist: a strip of masking tape stuck to the notice */
+.menu-panel .twist {
+  margin-top: 10px;
+  padding: 7px 10px;
+  background: rgba(246, 185, 74, 0.35);
+  border-left: 4px solid var(--barn);
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.menu-panel .twist b {
+  color: var(--barn);
+}
+/* stages look like the board's raised grass tiles */
+.stage-row {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 14px 0;
+}
+.stage-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 70px;
+  padding: 9px 9px 8px;
+  border-radius: 6px 8px 5px 7px;
+  background: linear-gradient(180deg, #5aa45b, var(--grass));
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.16),
+    0 4px 0 #2d5f30;
+  color: #f4fbf2;
+}
+.stage-n {
+  font-family: var(--display);
+  font-size: 20px;
+  line-height: 1;
+  color: var(--hay);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+}
+.stage-name {
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.15;
+  min-height: 2.3em; /* always room for two lines, so the stars line up across tiles */
+}
+.stage-stars {
+  margin-top: auto;
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: rgba(255, 255, 255, 0.4);
+}
+.stage-tile.done .stage-stars {
+  color: var(--hay);
+}
+/* the stage you're about to play wears the glowing move ring, drawn INSIDE the tile
+   so every tile keeps the same size and the same raised bottom edge */
+.stage-tile.up-next {
+  box-shadow:
+    inset 0 0 0 3px var(--lantern),
+    inset 0 2px 0 rgba(255, 255, 255, 0.16),
+    0 4px 0 #2d5f30;
+}
+.menu-panel .status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.menu-panel .status .streak {
+  color: var(--barn);
+  font-weight: 700;
+}
+.menu-panel .btn.ghost {
+  color: var(--ink);
+}
+.menu-panel .fine {
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+/* ---------- caught: one red vignette pulse (a single flash, never a strobe) ---------- */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, rgba(255, 70, 50, 0) 45%, rgba(255, 60, 40, 0.55) 100%);
+}
+body.caught-pulse::after {
+  animation: caught-pulse 900ms ease-out;
+}
+@keyframes caught-pulse {
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---------- wide screens: HUD in its corner, PC-size text, menu as a left column ---------- */
+@media (min-width: 760px) {
+  .hud {
+    right: auto;
+    min-width: 360px;
+    max-width: 520px;
+    padding: 9px 20px 9px 6px;
+    gap: 14px;
+  }
+  .hud-name {
+    font-size: 22px;
+  }
+  .hud-moves {
+    font-size: 26px;
+  }
+  .hud-par {
+    font-size: 15px;
+  }
+  .hint {
+    font-size: 18px;
+    max-width: min(90vw, 760px);
+    padding: 11px 20px 11px 34px;
+    bottom: calc(100px + var(--safe-bottom));
+  }
+  .ctl {
+    min-width: 106px;
+    height: 70px;
+    font-size: 16px;
+  }
+  .ctl.wait {
+    min-width: 124px;
+  }
+  .bubble {
+    font-size: 16px;
+    max-width: 240px;
+  }
+  .mission {
+    font-size: 21px;
+  }
+  .menu-panel .plans,
+  .menu-panel .status {
+    font-size: 16px;
+  }
+  .stage-name {
+    font-size: 15px;
+  }
+}
+@media (min-width: 640px) and (orientation: landscape) {
+  .menu {
+    padding: calc(28px + var(--safe-top)) 36px calc(28px + var(--safe-bottom));
+  }
+  /* left column: title on top, notice at the bottom, the farm fills the right */
+  .menu {
+    width: min(520px, 100%);
+  }
+  .menu-panel {
+    width: 100%;
+    max-width: 410px;
+    margin: 0;
+  }
+  .logo {
+    font-size: clamp(38px, min(6.2vw, 10vh), 84px);
+  }
+}
+/* short landscape phones: one-line title, compact notice (the farmer says his plans in the scene) */
+@media (orientation: landscape) and (max-height: 520px) {
+  .menu {
+    padding: calc(14px + var(--safe-top)) 20px calc(14px + var(--safe-bottom));
+  }
+  .logo {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0 0.28em;
+    font-size: 32px;
+    transform: rotate(-2deg);
+  }
+  .logo span:last-child {
+    margin-left: 0;
+  }
+  .night {
+    margin-top: 6px;
+    font-size: 13px;
+  }
+  .menu {
+    width: min(400px, 100%);
+    gap: 8px;
+  }
+  .menu-panel {
+    max-width: 340px;
+    padding: 16px 14px 6px;
+  }
+  .menu-panel .plans {
+    display: none;
+  }
+  .mission {
+    font-size: 15px;
+  }
+  .stage-row {
+    margin: 10px 0;
+  }
+  .stage-tile {
+    min-height: 50px;
+    padding: 6px 8px;
+  }
+  .stage-n {
+    font-size: 15px;
+  }
+  .menu-panel .btn.big {
+    min-height: 46px;
+    font-size: 16px;
+    margin-bottom: 4px;
+  }
   .ctl {
     height: 52px;
     min-width: 72px;
   }
   .hint {
-    bottom: calc(72px + var(--safe-bottom));
+    bottom: calc(70px + var(--safe-bottom));
   }
   .card {
-    padding: 14px 16px 12px;
-  }
-  .title {
-    font-size: 28px;
-  }
-  .tonight {
-    margin: 10px 0 8px;
+    padding: 18px 16px 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -620,4 +1117,9 @@ svg {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* a hint never peeks out from behind an open card */
+body.card-open .hint {
+  visibility: hidden;
 }

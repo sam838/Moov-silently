@@ -1,10 +1,24 @@
 // One stage being played: board + actors + turn handling + animation + character chatter.
 import * as THREE from 'three';
-import { guardAt, initState, litTiles, makeLevel, same, step, tileAt } from '../shared/logic';
+import {
+  guardAt,
+  initState,
+  isSneezeTurn,
+  lanternOn,
+  litTiles,
+  makeLevel,
+  manhattan,
+  same,
+  SNEEZE_EVERY,
+  SNEEZE_RANGE,
+  step,
+  tileAt,
+} from '../shared/logic';
 import type { Caught, Dir, Level, LevelDef, MoveDir, RC, State } from '../shared/types';
-import { lookFor, makeCow, makeDog, makeFarmer } from './actors/models';
+import { lookFor, makeCow, makeDog, makeFarmer, makeScarecrow, makeSleepingDog } from './actors/models';
+import { createFx, type Fx } from './scene/fx';
 import { sfx } from './audio';
-import { buildBoard, TILE_TOP, type Board } from './scene/board';
+import { buildBoard, INTRO_PROP_DELAY, introDelay, TILE_TOP, type Board } from './scene/board';
 import type { World } from './scene/world';
 import type { Bubbles } from './ui/bubbles';
 
@@ -14,6 +28,13 @@ export type TurnInfo = {
   freedNow: number;
   inGrass: boolean;
   nextToDanger: boolean;
+};
+
+export type StageOptions = {
+  /** Menu backdrop: guards patrol on a timer, Bessie hides in tall grass, input is ignored. */
+  demo?: boolean;
+  /** Play the opening build-in animation (default true). */
+  intro?: boolean;
 };
 
 export type StageEvents = {
@@ -35,11 +56,36 @@ type Actor = {
   rotTo: number;
   phase: number;
   lift: number;
+  baseScale: number;
+  landAt: number;
+  landPending: boolean;
+  introAt: number;
 };
 
 const MOVES: readonly MoveDir[] = ['up', 'down', 'left', 'right'];
 const STEP_MS = 190;
 const ACTOR_SCALE = 1.3;
+const HIT_STOP_MS = 120; // frozen beat between "spotted" and the reaction (large feedback tier)
+const fxByWorld = new WeakMap<World, Fx>();
+const fxFor = (w: World): Fx => {
+  let f = fxByWorld.get(w);
+  if (!f) {
+    f = createFx(w);
+    fxByWorld.set(w, f);
+  }
+  return f;
+};
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+const easeOutBack = (k: number) => 1 + 2.70158 * Math.pow(k - 1, 3) + 1.70158 * Math.pow(k - 1, 2);
+const easeOutBounce = (k: number) => {
+  const n = 7.5625;
+  const d = 2.75;
+  if (k < 1 / d) return n * k * k;
+  if (k < 2 / d) return n * (k -= 1.5 / d) * k + 0.75;
+  if (k < 2.5 / d) return n * (k -= 2.25 / d) * k + 0.9375;
+  return n * (k -= 2.625 / d) * k + 0.984375;
+};
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)] ?? (arr[0] as T);
 const angleFor = (dr: number, dc: number) => Math.atan2(dc, dr);
 
@@ -61,6 +107,14 @@ const LINES = {
   caughtFarmer: ['…Is that a cow?', 'HEY! Who left the barn open?', 'Wait. Cows walk at night?'],
   caughtDog: ['WOOF! WOOF!', 'Bark! (translation: COW!)'],
   caughtBump: ['Oh! Excuse me.', 'Huh? Sorry, ma’am.'],
+  caughtSleeper: ['WOOF?! Who woke me up?', '*yawn* ...wait. COW!', 'Mmf... five more min— COW!'],
+  caughtSneeze: ['Bless you! ...Wait.', 'Gesundheit. HEY!', 'Who sneezed in my field?'],
+  snore: ['Zzz...', 'z z Z', '*snore*', '*dreams of sausages*'],
+  flickerOff: ['*flicker*', 'Not again...', 'Stupid batteries.', 'Hello? Lantern?'],
+  sniff: ['*sniff*', '*sniff sniff*'],
+  aboutToSneeze: ['Ah... ah...', 'Ah... AH...'],
+  achoo: ['ACHOO!', 'AH-CHOO!'],
+  sneezyIntro: ['I might sneeze. Just saying.', 'Hay fever season. Sorry in advance.'],
   statue: ["I'm a statue.", 'You saw nothing.', 'Moo? I mean... no.'],
   win: ['Freedom!', 'We did it!', 'Moo-ve over, farmer!'],
 };
@@ -71,10 +125,20 @@ export class Stage {
   private bessie: Actor;
   private friends: Actor[] = [];
   private guards: Actor[] = [];
+  private crowsA: Actor[] = [];
+  private sleepersA: Actor[] = [];
+  private nextSnore = performance.now() + 2500;
   private lanterns: THREE.PointLight[] = [];
   private history: State[];
   private moves: Dir[] = [];
-  private mode: 'play' | 'anim' | 'caught' | 'won' = 'play';
+  private mode: 'intro' | 'play' | 'anim' | 'caught' | 'won' = 'play';
+  private introT0 = 0;
+  private introTimes = { drop: 0, lanterns: 0, end: 0 };
+  private landed = false;
+  private lanternGain = 1;
+  private demo = false;
+  private demoT = 0;
+  private nextDemoTick = 0;
   private shown: State; // state the actors are showing (may be a caught state not in history)
   private pending: Dir | null = null;
   private lastInput = performance.now();
@@ -82,14 +146,18 @@ export class Stage {
   private disposed = false;
   private root = new THREE.Group();
   private offFrame: () => void;
+  private fx: Fx;
 
   constructor(
     private world: World,
     private bubbles: Bubbles,
     def: LevelDef,
     private events: StageEvents,
-    private excuse: string
+    private excuse: string,
+    opts: StageOptions = {}
   ) {
+    this.demo = opts.demo ?? false;
+    this.fx = fxFor(world);
     this.level = makeLevel(def);
     const L = this.level;
     this.board = buildBoard(L);
@@ -98,10 +166,11 @@ export class Stage {
     world.setScenery(this.board.size.w, this.board.size.d);
     world.fit(this.board.size.w, this.board.size.d);
 
-    this.bessie = this.makeActor(makeCow(lookFor('Bessie', 0)), L.start, Math.PI);
+    this.bessie = this.makeActor(makeCow(lookFor('Bessie', 0)), this.demo ? this.hideSpot() : L.start, Math.PI);
     L.pens.forEach((p, i) => {
       const a = this.makeActor(makeCow(lookFor(L.friends[i] ?? '', i)), p, 0);
-      a.obj.scale.setScalar(ACTOR_SCALE * 0.92);
+      a.baseScale = ACTOR_SCALE * 0.92;
+      a.obj.scale.setScalar(a.baseScale);
       this.friends.push(a);
     });
     L.guards.forEach((g) => {
@@ -115,26 +184,135 @@ export class Stage {
       this.lanterns.push(light);
     });
 
+    // Twist props: pushable scarecrows and sleeping dogs.
+    L.crows.forEach((p) => this.crowsA.push(this.makeActor(makeScarecrow(), p, Math.PI)));
+    L.sleepers.forEach((p, i) => this.sleepersA.push(this.makeActor(makeSleepingDog(), p, 0.6 + i * 2.1)));
+
     this.history = [initState(L)];
     this.shown = this.history[0]!;
     this.refreshStatic();
     this.offFrame = world.onFrame(this.frame);
 
-    // Opening lines
-    window.setTimeout(() => !this.disposed && this.bubbles.say(this.bessie.obj, pick(LINES.start), { ms: 2400 }), 350);
-    const farmerIdx = L.guards.findIndex((g) => g.kind === 'farmer');
-    const farmer = this.guards[farmerIdx];
+    if (reducedMotion() || opts.intro === false) {
+      this.startChatter();
+    } else {
+      this.startIntro();
+    }
+  }
+
+  /** Tall-grass tile nearest to the start (menu backdrop: Bessie is "being grass"). */
+  private hideSpot(): RC {
+    const L = this.level;
+    let best: RC = L.start;
+    let bestD = Infinity;
+    L.map.forEach((row, r) =>
+      [...row].forEach((ch, c) => {
+        const d = Math.abs(r - L.start[0]) + Math.abs(c - L.start[1]);
+        if (ch === 'T' && d < bestD) {
+          bestD = d;
+          best = [r, c];
+        }
+      })
+    );
+    return best;
+  }
+
+  /** Everything that pops in after its tile during the opening (everyone except Bessie). */
+  private popIns(): Actor[] {
+    return [...this.friends, ...this.guards, ...this.crowsA, ...this.sleepersA];
+  }
+
+  private demoTick() {
+    const L = this.level;
+    this.demoT++;
+    L.guards.forEach((g, i) => {
+      const a = this.guards[i];
+      if (!a) return;
+      const { pos, face } = guardAt(g, this.demoT);
+      this.moveActor(a, this.board.toWorld(pos), { face: angleFor(face[0], face[1]), hop: 0.05, dur: 420 });
+    });
+    this.board.setLight(litTiles(L, this.demoT, this.shown.crows), litTiles(L, this.demoT + 1, this.shown.crows));
+  }
+
+  // ---------- opening animation ----------
+  private startIntro() {
+    const L = this.level;
+    const lastTile = introDelay([L.rows - 1, L.cols - 1]);
+    const drop = lastTile + 380;
+    const lanterns = drop + 520;
+    this.introTimes = { drop, lanterns, end: lanterns + 420 };
+    this.introT0 = performance.now();
+    this.landed = false;
+    this.mode = 'intro';
+    this.board.playIntro();
+    this.world.playIntro(drop + 500);
+    this.board.setRings(this.shown.b, []);
+    this.applyIntro(0);
+  }
+
+  private applyIntro(t: number) {
+    const { drop, lanterns } = this.introTimes;
+    for (const a of this.popIns()) {
+      const k = clamp01((t - a.introAt) / 380);
+      a.obj.scale.setScalar(Math.max(0.001, a.baseScale * easeOutBack(k)));
+    }
+    // Bessie drops in from the sky and bounces on her tile.
+    const kb = clamp01((t - drop) / 560);
+    this.bessie.obj.visible = t >= drop;
+    this.bessie.lift = (1 - easeOutBounce(kb)) * 3.2;
+    if (!this.landed && kb > 0.37) {
+      this.landed = true;
+      sfx.land();
+      this.fx.dust(this.bessie.obj.position, true);
+      this.world.addTrauma(0.35);
+    }
+    // Lanterns flicker on.
+    const kl = (t - lanterns) / 380;
+    this.lanternGain = kl <= 0 ? 0 : kl >= 1 ? 1 : Math.sin(kl * 47) > 0.1 || kl > 0.75 ? kl : 0.08;
+  }
+
+  private skipIntro() {
+    if (this.mode !== 'intro') return;
+    this.applyIntro(1e9);
+    this.endIntro();
+  }
+
+  private endIntro() {
+    this.mode = 'play';
+    this.bessie.lift = 0;
+    this.bessie.obj.visible = true;
+    this.lanternGain = 1;
+    for (const a of this.popIns()) a.obj.scale.setScalar(a.baseScale);
+    this.board.endIntro();
+    this.world.endIntro();
+    this.refreshStatic();
+    this.lastInput = performance.now();
+    this.startChatter();
+  }
+
+  private startChatter() {
+    const L = this.level;
+    const opener = this.demo ? 'I am grass.' : pick(LINES.start);
+    window.setTimeout(() => !this.disposed && this.bubbles.say(this.bessie.obj, opener, { ms: 2400 }), 150);
+    const farmer = this.guards[L.guards.findIndex((g) => g.kind === 'farmer')];
     if (farmer) {
       window.setTimeout(
         () => !this.disposed && this.bubbles.say(farmer.obj, `Big day tomorrow: ${this.excuse}!`, { ms: 2600 }),
-        1300
+        1100
       );
     }
     const firstFriend = this.friends[0];
+    const sneezy = L.sneezer === undefined ? undefined : this.friends[L.sneezer];
+    if (sneezy) {
+      window.setTimeout(
+        () => !this.disposed && this.bubbles.say(sneezy.obj, pick(LINES.sneezyIntro), { ms: 2600 }),
+        5200
+      );
+    }
     if (firstFriend) {
       window.setTimeout(
         () => !this.disposed && this.bubbles.say(firstFriend.obj, pick(LINES.penned), { ms: 2000 }),
-        2600
+        4000
       );
     }
   }
@@ -166,6 +344,10 @@ export class Stage {
       rotTo: rot,
       phase: Math.random() * 10,
       lift: 0,
+      baseScale: ACTOR_SCALE,
+      introAt: introDelay(at) + INTRO_PROP_DELAY + 120,
+      landAt: 0,
+      landPending: false,
     };
   }
 
@@ -175,6 +357,9 @@ export class Stage {
     a.start = performance.now();
     a.dur = opts.dur ?? STEP_MS;
     a.hop = opts.hop ?? 0.14;
+    // Squash on landing (small feedback tier) only for real hops, not slides or guard steps.
+    a.landPending = a.hop >= 0.1 && a.dur > 0;
+    a.landAt = a.landPending ? a.start + a.dur : 0;
     a.rotFrom = a.obj.rotation.y;
     if (opts.face !== undefined && opts.face !== null) {
       // shortest rotation
@@ -190,7 +375,12 @@ export class Stage {
   private frame = (_dt: number, time: number) => {
     if (this.disposed) return;
     const now = performance.now();
-    const all = [this.bessie, ...this.friends, ...this.guards];
+    if (this.mode === 'intro') {
+      const t = now - this.introT0;
+      this.applyIntro(t);
+      if (t >= this.introTimes.end) this.endIntro();
+    }
+    const all = [this.bessie, ...this.popIns()];
     let animating = false;
     for (const a of all) {
       const k = a.dur > 0 ? Math.min(1, (now - a.start) / a.dur) : 1;
@@ -201,14 +391,46 @@ export class Stage {
       a.obj.rotation.y = a.rotFrom + (a.rotTo - a.rotFrom) * Math.min(1, k * 1.6);
       // idle life: breathing / tiptoe bob
       a.rig.position.y = Math.max(0, Math.sin(time * 2.2 + a.phase)) * 0.012 + a.lift;
+      // Stretch in the air, squash on landing, keep volume roughly constant.
+      let sy = 1;
+      if (k < 1 && a.hop >= 0.1) sy = 1 + 0.12 * Math.sin(Math.PI * k);
+      const since = now - a.landAt;
+      if (a.landAt > 0 && since >= 0 && since < 220) {
+        const s = since / 220;
+        sy = 1 - Math.sin(Math.PI * s) * (1 - s) * 0.42;
+      }
+      const sxz = 1 / Math.sqrt(sy);
+      a.rig.scale.set(sxz, sy, sxz);
+      if (a.landPending && since >= 0) {
+        a.landPending = false;
+        if (a === this.bessie && !this.demo) this.fx.dust(a.obj.position);
+      }
     }
     // farmer sway + lantern flicker
     this.guards.forEach((g, i) => {
       g.rig.rotation.z = Math.sin(time * 1.6 + g.phase) * 0.04;
       const l = this.lanterns[i];
-      if (l) l.intensity = (this.level.guards[i]?.kind === 'farmer' ? 2.2 : 1.2) * (0.9 + 0.1 * Math.sin(time * 13 + i));
+      if (l) {
+        l.intensity =
+          (this.level.guards[i]?.kind === 'farmer' ? 2.2 : 1.2) *
+          (0.9 + 0.1 * Math.sin(time * 13 + i)) *
+          this.lanternGain *
+          (this.lanternLit(i) ? 1 : 0.04);
+      }
     });
     this.board.update(time);
+
+    // Sleeping dogs snore now and then, so players notice them.
+    if (this.sleepersA.length && (this.mode === 'play' || this.mode === 'anim') && now > this.nextSnore) {
+      this.nextSnore = now + 3800 + Math.random() * 2500;
+      const z = pick(this.sleepersA);
+      if (z) this.bubbles.say(z.obj, pick(LINES.snore), { ms: 1700, height: 0.55 });
+    }
+
+    if (this.demo && this.mode === 'play' && now >= this.nextDemoTick) {
+      this.nextDemoTick = now + 1150;
+      this.demoTick();
+    }
 
     if (this.mode === 'anim' && !animating) {
       this.mode = 'play';
@@ -241,13 +463,35 @@ export class Stage {
     pick(options)?.();
   }
 
+  /** Is guard i's lantern on at the time being shown? (demo mode keeps its own clock) */
+  private lanternLit(i: number): boolean {
+    const g = this.level.guards[i];
+    return !g || lanternOn(g, this.demo ? this.demoT : this.shown.t);
+  }
+
+  /** The sneezy friend's tile, if she is free and following. */
+  private sneezerAt(s: State) {
+    const sz = this.level.sneezer;
+    if (sz === undefined || !s.freed[sz]) return null;
+    return s.line[s.order.indexOf(sz)] ?? null;
+  }
+
   /** Update lights, rings, pens to match the shown state. */
   private refreshStatic() {
     const s = this.shown;
-    const now = litTiles(this.level, s.t);
-    const next = litTiles(this.level, s.t + 1);
+    const now = litTiles(this.level, s.t, s.crows);
+    const next = litTiles(this.level, s.t + 1, s.crows);
     this.board.setLight(now, next);
-    this.board.setRings(s.b, this.mode === 'play' || this.mode === 'anim' ? this.validDirs(s) : []);
+    // Sneeze warning: the turn before she sneezes, show her earshot.
+    const at = this.sneezerAt(s);
+    const ear = new Set<string>();
+    if (at && isSneezeTurn(this.level, s.t + 1)) {
+      for (let dr = -SNEEZE_RANGE; dr <= SNEEZE_RANGE; dr++)
+        for (let dc = -SNEEZE_RANGE; dc <= SNEEZE_RANGE; dc++)
+          if (Math.abs(dr) + Math.abs(dc) <= SNEEZE_RANGE) ear.add(`${at[0] + dr},${at[1] + dc}`);
+    }
+    this.board.setEarshot(ear);
+    this.board.setRings(s.b, !this.demo && (this.mode === 'play' || this.mode === 'anim') ? this.validDirs(s) : []);
     this.board.pens.forEach((p, i) => {
       const rails = p.getObjectByName('rails');
       if (rails) rails.position.y = s.freed[i] ? -0.5 : 0;
@@ -262,8 +506,12 @@ export class Stage {
   }
 
   input(action: Dir): void {
-    if (this.disposed) return;
+    if (this.disposed || this.demo) return;
     this.lastInput = performance.now();
+    if (this.mode === 'intro') {
+      this.skipIntro(); // any input during the opening just finishes it
+      return;
+    }
     if (this.mode === 'anim') {
       this.pending = action; // buffer one move so fast tappers aren't ignored
       return;
@@ -295,7 +543,7 @@ export class Stage {
     }
     const L = this.level;
     const inGrass = tileAt(L, r.state.b[0], r.state.b[1]) === 'T';
-    const next = litTiles(L, r.state.t + 1);
+    const next = litTiles(L, r.state.t + 1, r.state.crows);
     const nextToDanger = MOVES.some((d) => {
       const o = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] }[d];
       return next.has(`${r.state.b[0] + (o[0] ?? 0)},${r.state.b[1] + (o[1] ?? 0)}`);
@@ -307,14 +555,54 @@ export class Stage {
       sfx.step();
       if (inGrass && Math.random() < 0.3) this.bubbles.say(this.bessie.obj, pick(LINES.grass), { ms: 1500 });
     }
+    this.twistReactions(cur, r.state, r.pushed);
     if (r.freedNow >= 0) {
       const f = this.friends[r.freedNow];
+      const pen = this.level.pens[r.freedNow];
+      if (pen) this.fx.sparkle(this.board.toWorld(pen));
+      this.world.addTrauma(0.25);
       sfx.moo();
       window.setTimeout(() => sfx.freed(), 250);
       if (f) this.bubbles.say(f.obj, pick(LINES.freed), { ms: 3000, height: 0.95 });
     }
     this.events.onChange(r.state.t);
     this.events.onTurn({ action, state: r.state, freedNow: r.freedNow, inGrass, nextToDanger });
+  }
+
+  /** Chatter and sound for the nightly twists after a safe move. */
+  private twistReactions(prev: State, next: State, pushed: number) {
+    const L = this.level;
+    if (pushed >= 0) {
+      sfx.push();
+      const a = this.crowsA[pushed];
+      const p = next.crows[pushed];
+      if (a && p) this.fx.dust(this.board.toWorld(p));
+    }
+    // A lantern that just went dark
+    L.guards.forEach((g, i) => {
+      const a = this.guards[i];
+      if (a && g.flicker && lanternOn(g, prev.t) && !lanternOn(g, next.t) && Math.random() < 0.6) {
+        this.bubbles.say(a.obj, pick(LINES.flickerOff), { ms: 1500 });
+      }
+    });
+    // The sneeze build-up: sniff, then "Ah... ah..." (earshot shown), then ACHOO.
+    const sz = L.sneezer;
+    const at = this.sneezerAt(next);
+    const f = sz === undefined ? undefined : this.friends[sz];
+    if (at && f) {
+      const every = L.sneezeEvery ?? SNEEZE_EVERY;
+      const left = every - (next.t % every);
+      if (isSneezeTurn(L, next.t)) {
+        sfx.sneeze();
+        this.bubbles.say(f.obj, pick(LINES.achoo), { ms: 1300, kind: 'shout', height: 0.95 });
+        const nearest = L.guards.some((g) => manhattan(guardAt(g, next.t).pos, at) <= SNEEZE_RANGE + 1);
+        if (!nearest && Math.random() < 0.5) this.bubbles.say(this.bessie.obj, 'Bless you. Quietly.', { ms: 1600 });
+      } else if (left === 1) {
+        this.bubbles.say(f.obj, pick(LINES.aboutToSneeze), { ms: 1500, height: 0.95 });
+      } else if (left === 2) {
+        this.bubbles.say(f.obj, pick(LINES.sniff), { ms: 1200, height: 0.95 });
+      }
+    }
   }
 
   private afterAnim() {
@@ -359,7 +647,12 @@ export class Stage {
       const rails = p.getObjectByName('rails');
       if (rails && next.freed[i] && !prev.freed[i]) this.dropRails(rails);
     });
-    this.board.setLight(litTiles(L, next.t), litTiles(L, next.t + 1));
+    next.crows.forEach((p, i) => {
+      const a = this.crowsA[i];
+      const was = prev.crows[i];
+      if (a && was && !same(p, was)) this.moveActor(a, this.board.toWorld(p), { hop: 0.05 });
+    });
+    this.board.setLight(litTiles(L, next.t, next.crows), litTiles(L, next.t + 1, next.crows));
   }
 
   private dropRails(rails: THREE.Object3D) {
@@ -389,11 +682,17 @@ export class Stage {
   }
 
   private handleCaught(c: Caught) {
-    const guard = this.guards[c.guard];
+    const guard = c.by === 'sleeper' ? this.sleepersA[c.guard] : this.guards[c.guard];
     const kind = c.by;
     window.setTimeout(() => {
       if (this.disposed) return;
-      sfx.caught(kind === 'dog');
+      // Large tier: after a short frozen beat, shake + one red vignette pulse + alarm.
+      this.world.addTrauma(0.75);
+      document.body.classList.remove('caught-pulse');
+      void document.body.offsetWidth;
+      document.body.classList.add('caught-pulse');
+      window.setTimeout(() => document.body.classList.remove('caught-pulse'), 900);
+      sfx.caught(kind === 'dog' || kind === 'sleeper');
       if (guard) {
         this.bubbles.say(guard.obj, '!', { ms: 700, kind: 'shout', height: 1.15 });
         const jump = () => {
@@ -408,7 +707,16 @@ export class Stage {
         jump();
         window.setTimeout(() => {
           if (this.disposed) return;
-          const line = kind === 'dog' ? LINES.caughtDog : kind === 'bump' ? LINES.caughtBump : LINES.caughtFarmer;
+          const line =
+            kind === 'dog'
+              ? LINES.caughtDog
+              : kind === 'bump'
+                ? LINES.caughtBump
+                : kind === 'sleeper'
+                  ? LINES.caughtSleeper
+                  : kind === 'sneeze'
+                    ? LINES.caughtSneeze
+                    : LINES.caughtFarmer;
           this.bubbles.say(guard.obj, pick(line), { ms: 3500, height: 1.15 });
         }, 650);
       }
@@ -419,13 +727,15 @@ export class Stage {
         this.bubbles.say(this.bessie.obj, pick(LINES.statue), { ms: 3500, height: 1.1 });
       }, 1100);
       window.setTimeout(() => !this.disposed && this.events.onCaught(c), 1500);
-    }, STEP_MS);
+    }, STEP_MS + HIT_STOP_MS);
   }
 
   private handleWin() {
     window.setTimeout(() => {
       if (this.disposed) return;
       sfx.win();
+      this.fx.confetti(this.bessie.obj.position);
+      this.world.addTrauma(0.3);
       this.bubbles.say(this.bessie.obj, pick(LINES.win), { ms: 2500 });
       const t0 = performance.now();
       const cows = [this.bessie, ...this.shown.order.map((p) => this.friends[p])];
@@ -453,6 +763,10 @@ export class Stage {
       const at = k >= 0 ? s.line[k] : L.pens[i];
       if (at) this.moveActor(f, this.board.toWorld(at), { dur, hop: 0 });
     });
+    this.crowsA.forEach((a, i) => {
+      const p = s.crows[i];
+      if (p) this.moveActor(a, this.board.toWorld(p), { dur, hop: 0 });
+    });
     L.guards.forEach((g, i) => {
       const a = this.guards[i];
       if (!a) return;
@@ -467,7 +781,11 @@ export class Stage {
   }
 
   undo(): boolean {
-    if (this.disposed || this.mode === 'won') return false;
+    if (this.disposed || this.demo || this.mode === 'won') return false;
+    if (this.mode === 'intro') {
+      this.skipIntro();
+      return false;
+    }
     this.lastInput = performance.now();
     if (this.mode === 'caught') {
       // The fatal move was never committed: just go back to the last safe state.
@@ -486,7 +804,11 @@ export class Stage {
   }
 
   restart(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.demo) return;
+    if (this.mode === 'intro') {
+      this.skipIntro();
+      return;
+    }
     this.lastInput = performance.now();
     this.bubbles.clear();
     this.history = [this.history[0]!];
@@ -497,6 +819,11 @@ export class Stage {
 
   /** Tap/click on the canvas: rings first, then any adjacent tile. */
   tap(clientX: number, clientY: number): boolean {
+    if (this.demo) return false;
+    if (this.mode === 'intro') {
+      this.skipIntro();
+      return true;
+    }
     if (this.mode !== 'play' && this.mode !== 'anim') return false;
     const hit = this.world.pick(clientX, clientY, this.board.pickables.filter((p) => p.parent?.visible));
     const dir = hit?.object.userData.dir;

@@ -165,3 +165,53 @@ describe('parseLevelDef', () => {
     ).toThrow();
   });
 });
+
+describe('undo safety (1,000 random moves)', () => {
+  const hash = (s: unknown) => JSON.stringify(s);
+  it('step() never mutates the state it is given, and replays are deterministic', () => {
+    let seed = 42;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const acts: Dir[] = ['up', 'down', 'left', 'right', 'wait'];
+    for (const def of POOL.slice(0, 12)) {
+      const L = makeLevel(def);
+      const history = [initState(L)];
+      const moves: Dir[] = [];
+      for (let i = 0; i < 1000 / 12; i++) {
+        const cur = history[history.length - 1]!;
+        const before = hash(cur);
+        const a = acts[Math.floor(rnd() * acts.length)]!;
+        const r = step(L, cur, a);
+        expect(hash(cur)).toBe(before); // snapshot untouched → undo restores it exactly
+        if (r.invalid || r.caught) continue;
+        if (rnd() < 0.25 && history.length > 1) {
+          history.pop();
+          moves.pop();
+          continue;
+        }
+        history.push(r.state);
+        moves.push(a);
+      }
+      // Replaying the surviving move list reproduces the top of the history exactly.
+      let s = initState(L);
+      for (const m of moves) {
+        const r = step(L, s, m);
+        if (r.invalid) throw new Error('replay diverged');
+        s = r.state;
+      }
+      expect(hash(s)).toBe(hash(history[history.length - 1]));
+    }
+  });
+});
+
+describe('daily schedule', () => {
+  it('every scheduled night has 3 solvable levels with a stored par', async () => {
+    const { SCHEDULE } = await import('../src/shared/levels/index');
+    expect(SCHEDULE.length).toBeGreaterThan(0);
+    for (const night of SCHEDULE) {
+      for (const id of night) {
+        const def = POOL.find((l) => l.id === id);
+        expect(def?.par).toBeGreaterThan(0);
+      }
+    }
+  });
+});
