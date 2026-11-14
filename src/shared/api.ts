@@ -1,6 +1,7 @@
 import type { Dir, LevelDef } from './types';
 
-export type StageProgress = { moves: number; stars: number };
+/** Best result per stage: fewest moves (for ribbons) and fastest time (for the leaderboard), kept separately. */
+export type StageProgress = { moves: number; stars: number; timeMs: number | null };
 
 export type Streak = { current: number; best: number; lastDay: number };
 
@@ -19,20 +20,28 @@ export type InitResponse = {
   herd: Herd;
 };
 
-export type StageCompleteRequest = { day: number; stage: number; moves: Dir[] };
+/** Sent when a stage becomes playable: the server starts its own stopwatch for this run. */
+export type StageStartRequest = { day: number; stage: number };
+export type StageStartResponse = { type: 'stage-start'; ok: true };
 
-export type LeaderboardEntry = { rank: number; username: string; moves: number };
+/** timeMs is the client's stopwatch; the server never accepts a time faster than it measured itself. */
+export type StageCompleteRequest = { day: number; stage: number; moves: Dir[]; timeMs: number };
+
+/** Nightly leaderboard: total of the best times on tonight's 3 stages, fastest first. */
+export type LeaderboardEntry = { rank: number; username: string; timeMs: number };
 
 export type StageCompleteResponse = {
   type: 'stage-complete';
   ok: boolean;
   moves: number;
   stars: number;
+  /** Official time for this run (null if the run had no server start, e.g. a dropped request). */
+  timeMs: number | null;
   best: StageProgress;
   progress: (StageProgress | null)[];
   /** Set once all 3 stages are done today. */
   dayDone: boolean;
-  totalMoves: number | null;
+  totalTimeMs: number | null;
   rank: number | null;
   streak: Streak;
   herd: Herd;

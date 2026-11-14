@@ -4,7 +4,8 @@ import { starsFor } from '../shared/logic';
 import { solve } from '../shared/solver';
 import { makeLevel } from '../shared/logic';
 import type { Caught, Dir, LevelDef, Twist } from '../shared/types';
-import { fetchInit, fetchLeaderboard, postShare, postStageComplete } from './api';
+import { formatTime } from '../shared/time';
+import { fetchInit, fetchLeaderboard, postShare, postStageComplete, postStageStart } from './api';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import { Stage, type TurnInfo } from './play';
 import { createWorld } from './scene/world';
@@ -79,7 +80,11 @@ let stage: Stage | null = null;
 let stageIdx = 0;
 const results: (StageProgress | null)[] = [null, null, null];
 let lastRank: number | null = null;
-let lastTotal: number | null = null;
+let lastTotalTime: number | null = null;
+// Stopwatch for the current run: starts when the stage is playable, stops at the gate.
+let runStart: number | null = null;
+let runEnd: number | null = null;
+const runMs = () => (runStart === null ? 0 : (runEnd ?? performance.now()) - runStart);
 const pars: number[] = [];
 
 // ---------- layout ----------
@@ -164,7 +169,8 @@ function updateHud() {
     .join('');
   $('hud-stage').innerHTML = `<span class="tally" aria-hidden="true">${tally}</span><span class="sr">Stage ${stageIdx + 1} of ${init.levels.length}</span>`;
   $('hud-name').textContent = def.name;
-  $('hud-moves').textContent = String(stage.moveCount);
+  $('hud-moves').textContent = `${stage.moveCount} ${stage.moveCount === 1 ? 'move' : 'moves'}`;
+  $('hud-time').textContent = formatTime(runMs());
   $('hud-par').textContent = `par ${pars[stageIdx] ?? '?'}`;
 }
 
@@ -215,7 +221,7 @@ function showStart() {
       return `<li class="stage-tile ${state}">
         <span class="stage-n">${i + 1}</span>
         <span class="stage-name">${esc(l.name)}</span>
-        <span class="stage-stars" aria-label="${r ? `${r.stars} of 3 stars` : 'not played'}">${r ? starStr(r.stars) : '☆☆☆'}</span>
+        <span class="stage-stars" aria-label="${r ? `${r.stars} of 3 stars` : 'not played'}">${r ? starStr(r.stars) : '☆☆☆'}${r?.timeMs != null ? ` <i>${formatTime(r.timeMs)}</i>` : ''}</span>
       </li>`;
     })
     .join('');
@@ -266,6 +272,8 @@ function startStage(i: number) {
   world.setDrift(false);
   stage?.dispose();
   stageIdx = i;
+  runStart = null;
+  runEnd = null;
   const def = init.levels[i];
   if (!def) return showStart();
   setPlayUi(true);
@@ -279,6 +287,11 @@ function startStage(i: number) {
       onCaught: (c) => showCaught(c),
       onWin: (moves) => void stageWon(moves),
       onChange: () => updateHud(),
+      onReady: () => {
+        runStart = performance.now();
+        runEnd = null;
+        if (!offline) void postStageStart(init.day, i);
+      },
     },
     init.excuse
   );
@@ -392,11 +405,17 @@ function showCaught(c: Caught) {
 async function stageWon(moves: Dir[]) {
   const def = init.levels[stageIdx];
   if (!def || !stage) return;
+  runEnd = performance.now();
+  const timeMs = Math.round(runMs());
+  updateHud();
   const par = pars[stageIdx] ?? moves.length;
   const n = stage.moveCount;
   const stars = starsFor(n, par);
   const prev = results[stageIdx];
-  const best = prev && prev.moves <= n ? prev : { moves: n, stars };
+  const bestMoves = prev && prev.moves <= n ? prev : { moves: n, stars };
+  const prevTime = prev?.timeMs ?? null;
+  const newRecord = prevTime === null || timeMs < prevTime;
+  const best: StageProgress = { ...bestMoves, timeMs: newRecord ? timeMs : prevTime };
   results[stageIdx] = best;
   if (stageIdx === 0) storage.set(ONBOARD_KEY, '1');
   setHint(null);
@@ -407,10 +426,19 @@ async function stageWon(moves: Dir[]) {
     <div class="clear">
       ${rosette(stars)}
       <h2>${esc(def.name)}</h2>
-      <p class="stat"><b>${n}</b> moves, par ${par}</p>
-      <p class="fine" id="best">${best.moves < n ? `Your best is ${best.moves} moves.` : stars < 3 ? `${n - par} over par. There's a sneakier route.` : 'Par route. Nobody saw a thing.'}</p>
+      <p class="time-big" aria-label="Time">${formatTime(timeMs)}</p>
+      <p class="stat">${n} moves, par ${par}</p>
+      <p class="fine" id="best">${
+        prevTime !== null && newRecord
+          ? `New best time, ${formatTime(prevTime - timeMs)} faster.`
+          : prevTime !== null
+            ? `Your best is ${formatTime(prevTime)}.`
+            : stars < 3
+              ? `${n - par} over par. There's a sneakier route.`
+              : 'Par route. Nobody saw a thing.'
+      }</p>
       <button class="btn primary big" id="next">${esc(nextLabel)}</button>
-      ${stars < 3 ? '<button class="btn ghost" id="retry">Try for the blue ribbon</button>' : ''}
+      <button class="btn ghost" id="retry">${stars < 3 ? 'Try for the blue ribbon' : 'Try for a faster time'}</button>
     </div>`,
     (root) => {
       on(root, '#next', () => (isLast ? void showDayCard() : startStage(stageIdx + 1)));
@@ -419,7 +447,7 @@ async function stageWon(moves: Dir[]) {
   );
 
   if (offline) return;
-  const res = await postStageComplete({ day: init.day, stage: stageIdx, moves });
+  const res = await postStageComplete({ day: init.day, stage: stageIdx, moves, timeMs });
   if (!res.ok) {
     const el = document.getElementById('best');
     if (el) el.textContent = res.message;
@@ -433,7 +461,7 @@ async function stageWon(moves: Dir[]) {
   init.herd = d.herd;
   if (d.dayDone) {
     lastRank = d.rank;
-    lastTotal = d.totalMoves;
+    lastTotalTime = d.totalTimeMs;
   }
 }
 
@@ -445,7 +473,8 @@ async function showDayCard() {
   setHint(null);
   const done = results.filter((r): r is StageProgress => r !== null);
   const totalStars = done.reduce((s, r) => s + r.stars, 0);
-  const totalMoves = lastTotal ?? done.reduce((s, r) => s + r.moves, 0);
+  const allTimed = done.length === init.levels.length && done.every((r) => r.timeMs !== null);
+  const totalTime = lastTotalTime ?? (allTimed ? done.reduce((s, r) => s + (r.timeMs ?? 0), 0) : null);
   const render = (lb: LeaderboardResponse | null) => {
     const rows = lb
       ? lb.top
@@ -453,20 +482,21 @@ async function showDayCard() {
             (e) =>
               `<li class="${lb.me && e.rank === lb.me.rank ? 'me' : ''}"><span class="rk">${e.rank}</span><span class="nm">${esc(
                 e.username
-              )}</span><span class="mv">${e.moves}</span></li>`
+              )}</span><span class="mv">${formatTime(e.timeMs)}</span></li>`
           )
           .join('')
       : '';
     const meRow =
       lb && lb.me && lb.me.rank > lb.top.length
-        ? `<li class="me gap"><span class="rk">${lb.me.rank}</span><span class="nm">you</span><span class="mv">${lb.me.moves}</span></li>`
+        ? `<li class="me gap"><span class="rk">${lb.me.rank}</span><span class="nm">you</span><span class="mv">${formatTime(lb.me.timeMs)}</span></li>`
         : '';
     const rank = lb?.me?.rank ?? lastRank;
     return `
     <div class="day">
       <h2>Night ${init.day}: the herd is free</h2>
       <div class="ribbon-row">${results.map((r) => (r ? rosette(r.stars, 'small') : '<span class="rosette empty small"></span>')).join('')}</div>
-      <p class="chalk-sum"><b>${totalMoves}</b> moves${rank ? `, <b>#${rank}</b>${lb ? ` of ${lb.players}` : ''} tonight` : ''}${init.streak.current > 1 ? `, <b>${init.streak.current}</b> nights in a row` : ''}.${totalStars === 9 ? ' Three blue ribbons.' : ''}</p>
+      ${totalTime !== null ? `<p class="time-big">${formatTime(totalTime)}</p>` : ''}
+      <p class="chalk-sum">${totalTime !== null ? 'Total time' : 'Night cleared'}${rank ? `, <b>#${rank}</b>${lb ? ` of ${lb.players}` : ''} tonight` : ''}${init.streak.current > 1 ? `, <b>${init.streak.current}</b> nights in a row` : ''}.${totalStars === 9 ? ' Three blue ribbons.' : ''}</p>
       ${init.herd.today > 0 ? `<p class="herd">Everyone together freed <b>${init.herd.today.toLocaleString()}</b> cows tonight.</p>` : ''}
       ${rows ? `<ol class="board">${rows}${meRow}</ol>` : offline ? '<p class="fine">Playing offline, so there is no board tonight.</p>' : '<p class="fine">Chalking up the board…</p>'}
       <p class="next">New farm in <b id="cd">${countdown()}</b></p>
@@ -526,6 +556,11 @@ async function toast(text: string) {
     window.setTimeout(() => setHint(null), 3500);
   }
 }
+window.setInterval(() => {
+  if (stage && runStart !== null && runEnd === null && !hud.classList.contains('hidden')) {
+    $('hud-time').textContent = formatTime(runMs());
+  }
+}, 100);
 window.setInterval(() => {
   const el = document.getElementById('cd');
   if (el) el.textContent = countdown();

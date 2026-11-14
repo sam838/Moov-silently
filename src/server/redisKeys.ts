@@ -7,4 +7,6 @@ export const K = {
   herdTotal: () => 'herd:total',
   usernames: () => 'usernames',
   shared: (userId: string, day: number) => `shared:${userId}:${day}`,
+  /** Server-side stopwatch start for the player's current run of a stage. */
+  run: (userId: string, day: number, stage: number) => `run:${userId}:${day}:${stage}`,
 } as const;

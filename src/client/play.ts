@@ -42,6 +42,8 @@ export type StageEvents = {
   onCaught: (c: Caught) => void;
   onWin: (moves: Dir[]) => void;
   onChange: (moves: number) => void;
+  /** The stage is playable (intro finished): start the stopwatch. */
+  onReady?: () => void;
 };
 
 type Actor = {
@@ -195,6 +197,7 @@ export class Stage {
 
     if (reducedMotion() || opts.intro === false) {
       this.startChatter();
+      window.setTimeout(() => !this.disposed && this.events.onReady?.(), 0);
     } else {
       this.startIntro();
     }
@@ -288,6 +291,7 @@ export class Stage {
     this.refreshStatic();
     this.lastInput = performance.now();
     this.startChatter();
+    this.events.onReady?.();
   }
 
   private startChatter() {

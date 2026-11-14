@@ -182,25 +182,23 @@ svg {
 .hud-right {
   text-align: right;
 }
-.hud-moves {
+/* the stopwatch is the big number: time is what you compete on */
+.hud-time {
   font-family: var(--display);
-  font-size: 22px;
+  font-size: 24px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
 }
-.hud-moves small {
-  font-family: var(--font);
-  font-size: 12px;
-  font-weight: 600;
-  text-shadow: none;
-  opacity: 0.8;
-}
-.hud-par {
-  margin-top: 2px;
+.hud-moves {
+  margin-top: 3px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#hud-par {
   color: var(--hay);
+  font-weight: 700;
 }
 
 .icon-btn {
@@ -1001,10 +999,10 @@ body.caught-pulse::after {
   .hud-name {
     font-size: 22px;
   }
-  .hud-moves {
-    font-size: 26px;
+  .hud-time {
+    font-size: 28px;
   }
-  .hud-par {
+  .hud-moves {
     font-size: 15px;
   }
   .hint {
@@ -1122,4 +1120,23 @@ body.caught-pulse::after {
 /* a hint never peeks out from behind an open card */
 body.card-open .hint {
   visibility: hidden;
+}
+
+/* ---------- stopwatch ---------- */
+.time-big {
+  font-family: var(--display);
+  font-size: 40px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  margin: 2px 0 2px;
+}
+.card.chalk .time-big {
+  color: var(--chalk);
+  text-shadow: 0 0 1px rgba(236, 235, 227, 0.8);
+}
+.stage-stars i {
+  font-style: normal;
+  letter-spacing: 0;
+  margin-left: 4px;
+  color: #f4fbf2;
 }

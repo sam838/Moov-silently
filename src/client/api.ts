@@ -4,6 +4,7 @@ import type {
   InitResponse,
   LeaderboardResponse,
   ShareResponse,
+  StageStartResponse,
   StageCompleteRequest,
   StageCompleteResponse,
 } from '../shared/api';
@@ -64,6 +65,15 @@ export function postStageComplete(req: StageCompleteRequest): Promise<ApiResult<
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
+  });
+}
+
+/** Starts the server's stopwatch for this run (the leaderboard only trusts server-measured time). */
+export function postStageStart(day: number, stage: number): Promise<ApiResult<StageStartResponse>> {
+  return call<StageStartResponse>('/api/stage-start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ day, stage }),
   });
 }
 

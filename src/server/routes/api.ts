@@ -7,9 +7,11 @@ import type {
   LeaderboardResponse,
   StageCompleteResponse,
   ShareResponse,
+  StageStartResponse,
   StageProgress,
 } from '../../shared/api';
-import { dayNumber, LAUNCH_DATE_UTC, msUntilNextDay, planForDay } from '../../shared/daily';
+import { dayNumber, msUntilNextDay, planForDay } from '../../shared/daily';
+import { formatTime, officialTime } from '../../shared/time';
 import { ALL_ACTIONS, makeLevel, replay, starsFor } from '../../shared/logic';
 import { solve } from '../../shared/solver';
 import type { Dir, LevelDef } from '../../shared/types';
@@ -22,7 +24,9 @@ import {
   leaderboard,
   saveStage,
   STAGES,
-  submitDayTotal,
+  startRun,
+  submitDayTime,
+  takeRun,
 } from '../scores';
 
 export const api = new Hono();
@@ -78,6 +82,24 @@ api.get('/init', async (c) => {
 const isDir = (v: unknown): v is Dir => ALL_ACTIONS.some((a) => a === v);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
+api.post('/stage-start', async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json<ErrorResponse>(fail('Bad JSON'), 400);
+  }
+  if (!isRecord(body)) return c.json<ErrorResponse>(fail('Bad body'), 400);
+  const { day, stage } = body;
+  if (day !== dayNumber(Date.now())) return c.json<ErrorResponse>(fail('A new farm has started. Reload to play it!'), 409);
+  if (typeof stage !== 'number' || !Number.isInteger(stage) || stage < 0 || stage >= STAGES) {
+    return c.json<ErrorResponse>(fail('Bad stage'), 400);
+  }
+  const { userId } = context;
+  if (userId) await startRun(userId, day, stage);
+  return c.json<StageStartResponse>({ type: 'stage-start', ok: true });
+});
+
 api.post('/stage-complete', async (c) => {
   let body: unknown;
   try {
@@ -86,7 +108,7 @@ api.post('/stage-complete', async (c) => {
     return c.json<ErrorResponse>(fail('Bad JSON'), 400);
   }
   if (!isRecord(body)) return c.json<ErrorResponse>(fail('Bad body'), 400);
-  const { day, stage, moves } = body;
+  const { day, stage, moves, timeMs } = body;
   const now = Date.now();
   const today = dayNumber(now);
   if (day !== today) return c.json<ErrorResponse>(fail('A new farm has started. Reload to play it!'), 409);
@@ -105,9 +127,18 @@ api.post('/stage-complete', async (c) => {
   const result = replay(makeLevel(def), moves);
   if (!result.won) return c.json<ErrorResponse>(fail('That route does not escape the farm'), 422);
   const stars = starsFor(result.moves, parFor(def));
-  const mine: StageProgress = { moves: result.moves, stars };
-
   const { userId } = context;
+
+  // Official time: never faster than the server's own stopwatch (minus a little lag grace),
+  // never faster than humanly possible for this many moves, never slower than the server measured.
+  const clientMs = typeof timeMs === 'number' && Number.isFinite(timeMs) && timeMs >= 0 ? timeMs : null;
+  const started = userId ? await takeRun(userId, today, stage).catch(() => null) : null;
+  let official: number | null = null;
+  if (started !== null) {
+    official = officialTime(now - started, clientMs, result.moves);
+  }
+  const mine: StageProgress = { moves: result.moves, stars, timeMs: official };
+
   if (!userId) {
     // Logged-out players can play, but nothing is saved.
     const progress: (StageProgress | null)[] = Array.from({ length: STAGES }, (_, i) => (i === stage ? mine : null));
@@ -116,10 +147,11 @@ api.post('/stage-complete', async (c) => {
       ok: true,
       moves: result.moves,
       stars,
+      timeMs: null,
       best: mine,
       progress,
       dayDone: false,
-      totalMoves: null,
+      totalTimeMs: null,
       rank: null,
       streak: emptyStreak,
       herd: await getHerd(today),
@@ -131,24 +163,27 @@ api.post('/stage-complete', async (c) => {
     const herd = firstClear ? await addToHerd(today, def.friends.length) : await getHerd(today);
     const progress = await getProgress(userId, today);
     const dayDone = progress.every((p) => p !== null);
-    let totalMoves: number | null = null;
+    let totalTimeMs: number | null = null;
     let rank: number | null = null;
     let streak = await getStreak(userId, today);
     if (dayDone) {
-      totalMoves = progress.reduce((sum, p) => sum + (p?.moves ?? 0), 0);
-      const secondsIntoDay = ((now - LAUNCH_DATE_UTC) % 86_400_000) / 1000;
-      rank = await submitDayTotal(userId, await currentUsername(), today, totalMoves, secondsIntoDay);
       streak = await bumpStreak(userId, today);
+      // Ranked once every stage has an official time.
+      if (progress.every((p) => p?.timeMs !== null && p?.timeMs !== undefined)) {
+        totalTimeMs = progress.reduce((sum, p) => sum + (p?.timeMs ?? 0), 0);
+        rank = await submitDayTime(userId, await currentUsername(), today, totalTimeMs);
+      }
     }
     return c.json<StageCompleteResponse>({
       type: 'stage-complete',
       ok: true,
       moves: result.moves,
       stars,
+      timeMs: official,
       best,
       progress,
       dayDone,
-      totalMoves,
+      totalTimeMs,
       rank,
       streak,
       herd,
@@ -179,16 +214,20 @@ const SIGN_OFFS = [
   'Act natural.',
 ];
 
-/** Spoiler-free result card: stars and move counts per stage, never the route itself. */
+/** Spoiler-free result card: times, stars and move counts per stage, never the route itself. */
 function shareText(day: number, names: string[], progress: (StageProgress | null)[], rank: number | null, streak: number) {
   const star = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
-  const rows = progress.map((p, i) => `${star(p?.stars ?? 0)} ${names[i] ?? `Stage ${i + 1}`}: ${p ? `${p.moves} moves` : 'not cleared'}`);
-  const total = progress.reduce((s, p) => s + (p?.moves ?? 0), 0);
+  const rows = progress.map(
+    (p, i) =>
+      `${star(p?.stars ?? 0)} ${names[i] ?? `Stage ${i + 1}`}: ${p ? `${p.timeMs !== null ? `${formatTime(p.timeMs)}, ` : ''}${p.moves} moves` : 'not cleared'}`
+  );
+  const timed = progress.every((p) => p?.timeMs !== null && p?.timeMs !== undefined);
+  const total = timed ? formatTime(progress.reduce((s, p) => s + (p?.timeMs ?? 0), 0)) : null;
   const stars = progress.reduce((s, p) => s + (p?.stars ?? 0), 0);
   const extra = [rank ? `#${rank} tonight` : null, streak > 1 ? `🔥 ${streak}-night streak` : null].filter(Boolean).join(', ');
   const signOff = stars === 9 ? 'Ghost cow. Nobody saw a thing.' : (SIGN_OFFS[day % SIGN_OFFS.length] ?? 'Moo.');
   return [
-    `**🐄 Moo-ve Quietly, night ${day}: ${stars}/9 stars, ${total} moves**${extra ? ` (${extra})` : ''}`,
+    `**🐄 Moo-ve Quietly, night ${day}: ${total ? `${total}, ` : ''}${stars}/9 stars**${extra ? ` (${extra})` : ''}`,
     '',
     ...rows.map((r) => `${r}  `),
     '',
