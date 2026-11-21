@@ -1,6 +1,6 @@
 // Rules engine. Pure and deterministic: no DOM, no Three.js, no Devvit.
 // Used by the client (play), the server (replay to verify scores) and the solver.
-import type { Caught, Dir, GuardDef, Level, LevelDef, MoveDir, RC, State, StepResult } from './types';
+import type { Caught, Dir, DropDir, GuardDef, Level, LevelDef, MoveDir, RC, State, StepResult } from './types';
 
 export const DIRS: Record<MoveDir, RC> = {
   up: [-1, 0],
@@ -8,7 +8,17 @@ export const DIRS: Record<MoveDir, RC> = {
   left: [0, -1],
   right: [0, 1],
 };
-export const ALL_ACTIONS: readonly Dir[] = ['up', 'down', 'left', 'right', 'wait'];
+export const DROPS: Record<DropDir, MoveDir> = {
+  'hay-up': 'up',
+  'hay-down': 'down',
+  'hay-left': 'left',
+  'hay-right': 'right',
+};
+export const dropFor = (d: MoveDir): DropDir => `hay-${d}`;
+export const isDrop = (a: Dir): a is DropDir => a in DROPS;
+export const ALL_ACTIONS: readonly Dir[] = ['up', 'down', 'left', 'right', 'wait', 'hay-up', 'hay-down', 'hay-left', 'hay-right'];
+/** Bites the hungry Goat needs to finish a bale (so a bale next to him covers you for 2 turns). */
+export const GOAT_BITES = 2;
 export const SNEEZE_EVERY = 4;
 export const SNEEZE_RANGE = 2;
 
@@ -22,6 +32,8 @@ export function makeLevel(def: LevelDef): Level {
   const pens: RC[] = [];
   const sleepers: RC[] = [];
   const crows: RC[] = [];
+  const hiders: RC[] = [];
+  const munchers: RC[] = [];
   def.map.forEach((row, r) =>
     [...row].forEach((ch, c) => {
       if (ch === 'S') start = [r, c];
@@ -29,11 +41,13 @@ export function makeLevel(def: LevelDef): Level {
       if (ch === 'P') pens.push([r, c]);
       if (ch === 'Z') sleepers.push([r, c]);
       if (ch === 'C') crows.push([r, c]);
+      if (ch === 'G') hiders.push([r, c]);
+      if (ch === 'M') munchers.push([r, c]);
     })
   );
-  // Scarecrows move, so their start tiles are plain grass in the level map.
-  const map = def.map.map((row) => row.replace(/C/g, '.'));
-  return { ...def, map, rows: map.length, cols: map[0]?.length ?? 0, start, exit, pens, sleepers, crows };
+  // Scarecrows and goats live in the state, so their start tiles are plain grass in the level map.
+  const map = def.map.map((row) => row.replace(/[CGM]/g, '.'));
+  return { ...def, map, rows: map.length, cols: map[0]?.length ?? 0, start, exit, pens, sleepers, crows, hiders, munchers };
 }
 
 export const tileAt = (L: Level, r: number, c: number): string => {
@@ -84,8 +98,14 @@ export function guardAt(g: GuardDef, t: number): { pos: RC; face: RC } {
  */
 export const lanternOn = (g: GuardDef, t: number): boolean => !g.flicker || t % g.flicker < g.flicker - 2;
 
-/** For each guard, the set of tile keys its light covers at turn t. Hay, fences and scarecrows block light. */
-export function litByGuard(L: Level, t: number, crows: readonly RC[] = L.crows): Set<string>[] {
+/** Things in the state that block lantern light: scarecrows, dropped bales, the Goat while he pretends to be hay. */
+export function lightBlockers(L: Level, s: State): RC[] {
+  return [...s.crows, ...s.bales, ...L.hiders.filter((_, i) => s.hidden[i])];
+}
+const startBlockers = (L: Level): RC[] => [...L.crows, ...L.hiders];
+
+/** For each guard, the set of tile keys its light covers at turn t. Hay, fences and `blockers` block light. */
+export function litByGuard(L: Level, t: number, blockers: readonly RC[] = startBlockers(L)): Set<string>[] {
   return L.guards.map((g) => {
     const lit = new Set<string>();
     if (!lanternOn(g, t)) return lit;
@@ -93,7 +113,7 @@ export function litByGuard(L: Level, t: number, crows: readonly RC[] = L.crows):
     for (let k = 1; k <= g.range; k++) {
       const r = pos[0] + face[0] * k;
       const c = pos[1] + face[1] * k;
-      if (blocks(tileAt(L, r, c)) || crows.some((p) => p[0] === r && p[1] === c)) break;
+      if (blocks(tileAt(L, r, c)) || blockers.some((p) => p[0] === r && p[1] === c)) break;
       lit.add(`${r},${c}`);
     }
     return lit;
@@ -101,9 +121,9 @@ export function litByGuard(L: Level, t: number, crows: readonly RC[] = L.crows):
 }
 
 /** All lit tiles at turn t, merged. */
-export function litTiles(L: Level, t: number, crows: readonly RC[] = L.crows): Set<string> {
+export function litTiles(L: Level, t: number, blockers: readonly RC[] = startBlockers(L)): Set<string> {
   const all = new Set<string>();
-  for (const s of litByGuard(L, t, crows)) for (const k of s) all.add(k);
+  for (const s of litByGuard(L, t, blockers)) for (const k of s) all.add(k);
   return all;
 }
 
@@ -118,8 +138,8 @@ export function wakeTiles(L: Level): Set<string> {
 export const isSneezeTurn = (L: Level, T: number): boolean =>
   L.sneezer !== undefined && T > 0 && T % (L.sneezeEvery ?? SNEEZE_EVERY) === 0;
 
-export function caughtAt(L: Level, cows: RC[], t: number, crows: readonly RC[] = L.crows): Caught | null {
-  const lit = litByGuard(L, t, crows);
+export function caughtAt(L: Level, cows: RC[], t: number, blockers: readonly RC[] = startBlockers(L)): Caught | null {
+  const lit = litByGuard(L, t, blockers);
   for (let i = 0; i < cows.length; i++) {
     const p = cows[i];
     if (!p) continue;
@@ -144,7 +164,24 @@ export const initState = (L: Level): State => ({
   freed: L.pens.map(() => false),
   t: 0,
   crows: L.crows.map((p): RC => [p[0], p[1]]),
+  bales: [],
+  bites: [],
+  stock: L.bales ?? 0,
+  hidden: L.hiders.map(() => true),
+  gone: [],
 });
+
+/** Every tile any guard ever stands on (bales can't be dropped there). */
+const patrolCache = new WeakMap<Level, Set<string>>();
+function patrolOf(L: Level): Set<string> {
+  let out = patrolCache.get(L);
+  if (!out) {
+    out = new Set<string>();
+    for (const g of L.guards) for (const p of g.path) out.add(key(p));
+    patrolCache.set(L, out);
+  }
+  return out;
+}
 
 const has = (list: readonly RC[], p: RC) => list.some((q) => same(q, p));
 
@@ -154,14 +191,30 @@ export function step(L: Level, s: State, action: Dir): StepResult {
   let order = [...s.order];
   const freed = [...s.freed];
   const crows: RC[] = s.crows.map((p): RC => [p[0], p[1]]);
+  let bales: RC[] = s.bales.map((p): RC => [p[0], p[1]]);
+  let bites = [...s.bites];
+  let stock = s.stock;
+  const hidden = [...s.hidden];
   let freedNow = -1;
   let pushed = -1;
+  let dropped: RC | null = null;
+  const goatAt = (p: RC) => L.munchers.some((q) => same(q, p)) || L.hiders.some((q, i) => hidden[i] && same(q, p));
 
-  if (action !== 'wait') {
+  if (isDrop(action)) {
+    // Drop a bale on the tile next to Bessie. Only on plain ground nobody stands on or patrols.
+    const d = DIRS[DROPS[action]];
+    const at: RC = [b[0] + d[0], b[1] + d[1]];
+    const ch = tileAt(L, at[0], at[1]);
+    if (stock <= 0 || (ch !== '.' && ch !== 'T')) return { invalid: true };
+    if (has(L.sleepers, at) || has(crows, at) || has(line, at) || has(bales, at) || goatAt(at)) return { invalid: true };
+    if (patrolOf(L).has(key(at))) return { invalid: true };
+    stock--;
+    dropped = at;
+  } else if (action !== 'wait') {
     const d = DIRS[action];
     const nb: RC = [b[0] + d[0], b[1] + d[1]];
     if (blocks(tileAt(L, nb[0], nb[1]))) return { invalid: true };
-    if (has(L.sleepers, nb)) return { invalid: true };
+    if (has(L.sleepers, nb) || has(bales, nb) || goatAt(nb)) return { invalid: true };
     if (has(line, nb)) return { invalid: true };
     if (L.guards.some((g) => same(guardAt(g, s.t).pos, nb))) return { invalid: true };
     const ci = crows.findIndex((p) => same(p, nb));
@@ -174,6 +227,8 @@ export function step(L: Level, s: State, action: Dir): StepResult {
         !has(L.sleepers, beyond) &&
         !has(crows, beyond) &&
         !has(line, beyond) &&
+        !has(bales, beyond) &&
+        !goatAt(beyond) &&
         !L.guards.some((g) => same(guardAt(g, s.t).pos, beyond));
       if (!free) return { invalid: true };
       crows[ci] = beyond;
@@ -193,9 +248,41 @@ export function step(L: Level, s: State, action: Dir): StepResult {
     b = nb;
   }
 
-  const T = s.t + 1;
+  // The hungry Goat takes a bite out of every older bale next to him; GOAT_BITES bites and it's gone.
+  const eaten: RC[] = [];
+  if (L.munchers.length && bales.length) {
+    const keep: RC[] = [];
+    const keepBites: number[] = [];
+    bales.forEach((p, i) => {
+      let n = bites[i] ?? 0;
+      if (L.munchers.some((m) => manhattan(m, p) === 1)) n++;
+      if (n >= GOAT_BITES) eaten.push(p);
+      else {
+        keep.push(p);
+        keepBites.push(n);
+      }
+    });
+    bales = keep;
+    bites = keepBites;
+  }
+  if (dropped) {
+    bales.push(dropped);
+    bites.push(0);
+  }
+
+  // The Goat hiding in the hay jumps out when a cow stops next to him, and takes his shade with him.
   const cows: RC[] = [b, ...line];
-  let caught = caughtAt(L, cows, s.t, crows) ?? caughtAt(L, cows, T, crows);
+  let popped = -1;
+  L.hiders.forEach((h, i) => {
+    if (hidden[i] && cows.some((p) => manhattan(p, h) === 1)) {
+      hidden[i] = false;
+      if (popped < 0) popped = i;
+    }
+  });
+
+  const T = s.t + 1;
+  const blockers = [...crows, ...bales, ...L.hiders.filter((_, i) => hidden[i])];
+  let caught = caughtAt(L, cows, s.t, blockers) ?? caughtAt(L, cows, T, blockers);
   if (!caught && isSneezeTurn(L, T) && L.sneezer !== undefined && freed[L.sneezer]) {
     // The sneezy friend sneezes: any guard within earshot (after its step) hears it.
     const k = order.indexOf(L.sneezer);
@@ -205,8 +292,26 @@ export function step(L: Level, s: State, action: Dir): StepResult {
       if (gi >= 0) caught = { by: 'sneeze', guard: gi, cow: k + 1 };
     }
   }
+  // Blame the Goat when his trick did it: he just popped or ate, or the hay he ate / pretended to be would have hidden you.
+  const gone = eaten.length ? [...s.gone, ...eaten] : s.gone;
+  if (caught && (caught.by === 'farmer' || caught.by === 'dog')) {
+    const tricks = [...gone, ...L.hiders.filter((_, i) => !hidden[i])];
+    const had = [...blockers, ...tricks];
+    const coverWouldWork = tricks.length > 0 && !(caughtAt(L, cows, s.t, had) ?? caughtAt(L, cows, T, had));
+    if (popped >= 0 || eaten.length > 0 || coverWouldWork) caught = { ...caught, goat: true };
+  }
   const won = !caught && same(b, L.exit) && freed.every(Boolean);
-  return { invalid: false, state: { b, line, order, freed, t: T, crows }, caught, won, freedNow, pushed };
+  return {
+    invalid: false,
+    state: { b, line, order, freed, t: T, crows, bales, bites, stock, hidden, gone },
+    caught,
+    won,
+    freedNow,
+    pushed,
+    dropped,
+    popped,
+    eaten,
+  };
 }
 
 export type ReplayResult = { won: boolean; moves: number };

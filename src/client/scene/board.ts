@@ -11,7 +11,7 @@ export type Board = {
   /** Tile under a world point, or null if outside the board. */
   toTile: (v: THREE.Vector3) => RC | null;
   setLight: (now: Set<string>, next: Set<string>) => void;
-  setRings: (b: RC, dirs: MoveDir[]) => void;
+  setRings: (b: RC, dirs: MoveDir[], hay?: boolean) => void;
   /** Sneeze twist: tiles within earshot of the sneezy friend (shown the turn before she sneezes). */
   setEarshot: (tiles: Set<string>) => void;
   pens: THREE.Group[];
@@ -271,9 +271,10 @@ export function buildBoard(L: Level): Board {
     ring.add(hit);
     pickables.push(hit);
   }
-  const setRings = (b: RC, dirs: MoveDir[]) => {
+  const setRings = (b: RC, dirs: MoveDir[], hay = false) => {
     for (const d of MOVES) {
       const ring = rings[d];
+      ring.material.color.setHex(hay ? 0xf0b429 : 0xfff3c4);
       const off = DIR_OFFSETS[d];
       const at = toWorld([b[0] + off[0], b[1] + off[1]]);
       ring.position.set(at.x, TILE_TOP + 0.02, at.z);

@@ -354,6 +354,89 @@ export function makeScarecrow(): THREE.Group {
   return root;
 }
 
+/**
+ * The Goat: scruffy off-white, curled horns, a beard and the yellow sideways pupils of someone who is plotting.
+ * Named parts: 'head' (chews), 'jaw'.
+ */
+export function makeGoat(): THREE.Group {
+  const root = new THREE.Group();
+  const rig = new THREE.Group();
+  rig.name = 'rig';
+  root.add(rig);
+  const coat = mat(0xe9e3d3);
+  const shade = mat(0xcfc5ae);
+  const hoof = mat(0x3a3029);
+  const horn = mat(0x8c7a5e, { rough: 0.6 });
+  for (const [x, z] of [
+    [-0.08, 0.13],
+    [0.08, 0.13],
+    [-0.08, -0.13],
+    [0.08, -0.13],
+  ] as const) {
+    rig.add(mesh(cyl(0.03, 0.028, 0.2, 6), shade, x, 0.1, z));
+    rig.add(mesh(cyl(0.032, 0.032, 0.035, 6), hoof, x, 0.017, z));
+  }
+  rig.add(mesh(rbox(0.24, 0.2, 0.4, 0.08), coat, 0, 0.28, 0));
+  const tail = mesh(cone(0.04, 0.1, 5), coat, 0, 0.4, -0.2);
+  tail.rotation.x = -0.9;
+  rig.add(tail);
+  const head = new THREE.Group();
+  head.name = 'head';
+  head.position.set(0, 0.42, 0.22);
+  rig.add(head);
+  head.add(mesh(rbox(0.15, 0.16, 0.2, 0.05), coat, 0, 0, 0.02));
+  head.add(mesh(rbox(0.11, 0.1, 0.1, 0.04), shade, 0, -0.04, 0.13));
+  const jaw = mesh(rbox(0.08, 0.04, 0.08, 0.015), shade, 0, -0.1, 0.12);
+  jaw.name = 'jaw';
+  head.add(jaw);
+  // beard
+  head.add(mesh(cone(0.035, 0.12, 5), shade, 0, -0.16, 0.1));
+  // eyes: yellow with a dark horizontal bar
+  for (const s of [-1, 1]) {
+    head.add(mesh(sphere(0.028), mat(0xe8c547, { rough: 0.35 }), s * 0.07, 0.03, 0.08, false));
+    head.add(mesh(rbox(0.008, 0.012, 0.03, 0.003), mat(0x111111, { rough: 0.3 }), s * 0.095, 0.03, 0.085, false));
+    const ear = mesh(rbox(0.1, 0.035, 0.05, 0.015), coat, s * 0.12, 0.02, -0.02);
+    ear.rotation.z = s * -0.35;
+    head.add(ear);
+    // horns curl back
+    const h1 = mesh(cone(0.028, 0.16, 6), horn, s * 0.04, 0.12, -0.03);
+    h1.rotation.x = -0.75;
+    h1.rotation.z = s * -0.15;
+    head.add(h1);
+  }
+  return root;
+}
+
+/**
+ * A hay bale with the Goat inside. The tell: two horn tips poke out of the top and it shuffles now and then.
+ * Named parts: 'bale' (the hay), 'horns'.
+ */
+export function makeGoatHay(): THREE.Group {
+  const root = new THREE.Group();
+  const rig = new THREE.Group();
+  rig.name = 'rig';
+  root.add(rig);
+  const bale = makeHay();
+  bale.name = 'bale';
+  bale.rotation.y = 0.08;
+  rig.add(bale);
+  const horns = new THREE.Group();
+  horns.name = 'horns';
+  const horn = mat(0x5a4a36, { rough: 0.6 });
+  for (const s of [-1, 1]) {
+    const h = mesh(cone(0.045, 0.24, 6), horn, s * 0.09, 0.74, 0.02);
+    h.rotation.x = -0.55;
+    h.rotation.z = s * -0.25;
+    horns.add(h);
+  }
+  // ...and one ear flopping out of the side.
+  const ear = mesh(rbox(0.12, 0.04, 0.06, 0.015), mat(0xe9e3d3), 0.38, 0.5, 0.1);
+  ear.rotation.z = -0.5;
+  horns.add(ear);
+  rig.add(horns);
+  return root;
+}
+
 /** Sleeping dog (sleeping-dog twist): curled up on its side. */
 export function makeSleepingDog(): THREE.Group {
   const root = makeDog();

@@ -1,4 +1,4 @@
-// Breadth-first search over (Bessie, line, freed pens, t mod period, scarecrow positions).
+// Breadth-first search over (Bessie, line, freed pens, t mod period, scarecrows, bales, goats).
 // Returns the shortest winning move list, or null if the level can't be solved.
 import { ALL_ACTIONS, initState, levelPeriod, step } from './logic';
 import type { Dir, Level, State } from './types';
@@ -8,7 +8,10 @@ export type SolveResult = { moves: Dir[]; explored: number } | null;
 const stateKey = (s: State, period: number): string =>
   `${s.b[0]},${s.b[1]}|${s.line.map((p) => `${p[0]},${p[1]}`).join(';')}|${s.freed
     .map((f) => (f ? 1 : 0))
-    .join('')}|${s.t % period}|${s.crows.map((p) => `${p[0]},${p[1]}`).join(';')}`;
+    .join('')}|${s.t % period}|${s.crows.map((p) => `${p[0]},${p[1]}`).join(';')}|${s.bales
+    .map((p, i) => `${p[0]},${p[1]},${s.bites[i] ?? 0}`)
+    .sort()
+    .join(';')}|${s.stock}|${s.hidden.map((h) => (h ? 1 : 0)).join('')}`;
 
 export function solve(L: Level, maxStates = 2_000_000): SolveResult {
   const period = levelPeriod(L);

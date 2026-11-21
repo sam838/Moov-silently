@@ -4,8 +4,8 @@ import generatedJson from './generated.json';
 import scheduleJson from './schedule.json';
 import type { GuardDef, LevelDef, MoveDir, RC, Twist } from '../types';
 
-const TILE_CHARS = new Set(['.', 'T', 'H', '#', 'S', 'P', 'E', 'Z', 'C']);
-const TWISTS: readonly Twist[] = ['none', 'sleeper', 'flicker', 'sneeze', 'scarecrow'];
+const TILE_CHARS = new Set(['.', 'T', 'H', '#', 'S', 'P', 'E', 'Z', 'C', 'G', 'M']);
+const TWISTS: readonly Twist[] = ['none', 'sleeper', 'flicker', 'sneeze', 'scarecrow', 'goat'];
 const MOVE_DIRS: readonly MoveDir[] = ['up', 'down', 'left', 'right'];
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -71,6 +71,10 @@ export function parseLevelDef(v: unknown): LevelDef {
   }
   if (typeof v.sneezeEvery === 'number' && Number.isInteger(v.sneezeEvery) && v.sneezeEvery >= 2) {
     def.sneezeEvery = v.sneezeEvery;
+  }
+  if (typeof v.bales === 'number') {
+    if (!Number.isInteger(v.bales) || v.bales < 0 || v.bales > 5) throw new Error('bad bales');
+    if (v.bales > 0) def.bales = v.bales;
   }
   return def;
 }

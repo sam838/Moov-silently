@@ -104,6 +104,23 @@ export const sfx = {
     tone(140, 0.12, { type: 'triangle', vol: 0.05, slideTo: 110 });
   },
   /** Sneezy friend: rising "ah" then a noisy "CHOO". */
+  /** The Goat: a wobbly nasal "baa-aa-aa" (fast alternating pitch reads as a bleat). */
+  bleat(): void {
+    for (let i = 0; i < 7; i++) {
+      const f = (i % 2 ? 470 : 430) * (1 - i * 0.025);
+      tone(f, 0.075, { type: 'sawtooth', vol: 0.07, delay: i * 0.065, attack: 0.01 });
+    }
+    noise(0.4, { vol: 0.04, freq: 1800, q: 1.2 });
+  },
+  /** A hay bale dropped on the grass: soft thud + rustle. */
+  drop(): void {
+    tone(95, 0.16, { type: 'sine', vol: 0.3, slideTo: 55 });
+    noise(0.22, { vol: 0.14, freq: 900, q: 0.6, delay: 0.02 });
+  },
+  /** The Goat chewing your hay. */
+  munch(): void {
+    for (let i = 0; i < 3; i++) noise(0.06, { vol: 0.16, freq: 2600, q: 1.5, delay: i * 0.11 });
+  },
   sneeze(): void {
     tone(320, 0.22, { type: 'sawtooth', vol: 0.05, slideTo: 520, attack: 0.08 });
     noise(0.22, { vol: 0.3, freq: 2200, q: 0.7, delay: 0.24 });

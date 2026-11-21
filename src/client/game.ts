@@ -39,7 +39,14 @@ const TWISTS: Record<Exclude<Twist, 'none'>, { name: string; rule: string }> = {
   flicker: { name: 'a flickering lantern', rule: 'A lantern keeps going dark for 2 turns. No stripes ahead means a gap.' },
   sneeze: { name: 'a sneezy friend', rule: 'She sneezes every 4th turn. When you see the pink rings, keep guards out of them.' },
   scarecrow: { name: 'a scarecrow', rule: 'Push the scarecrow into a lantern beam to make your own shadow.' },
+  goat: { name: 'the Goat', rule: "Don't trust the Goat. He wants you caught." },
 };
+/** Goat nights teach one thing per stage (never spoiling where he hides). */
+const GOAT_HINTS = [
+  'You carry hay tonight. Tap Hay, then a gold ring, to drop a bale and block a lantern.',
+  'Not every hay bale is hay. Look closely before you lean on one.',
+  'The Goat is hungry. Hay you drop next to him is gone in 2 turns.',
+];
 const twistOf = (l: LevelDef | undefined) => (l?.twist && l.twist !== 'none' ? TWISTS[l.twist] : null);
 
 const ONBOARD_KEY = 'mq:onboarded';
@@ -172,6 +179,28 @@ function updateHud() {
   $('hud-moves').textContent = `${stage.moveCount} ${stage.moveCount === 1 ? 'move' : 'moves'}`;
   $('hud-time').textContent = formatTime(runMs());
   $('hud-par').textContent = `par ${pars[stageIdx] ?? '?'}`;
+  renderHay();
+}
+
+/** Hay button: only on stages with hay; shows bales left and whether the next tap drops one. */
+function renderHay() {
+  const btn = $<HTMLButtonElement>('btn-hay');
+  const has = !!stage?.hasHay;
+  btn.hidden = !has;
+  controls.classList.toggle('four', has);
+  if (!stage || !has) return;
+  const left = stage.hayLeft;
+  $('hay-n').textContent = String(left);
+  btn.disabled = left <= 0;
+  btn.classList.toggle('armed', stage.hayArmed);
+  btn.setAttribute('aria-pressed', String(stage.hayArmed));
+}
+
+function toggleHay() {
+  if (!stage) return;
+  const armed = stage.toggleHay();
+  renderHay();
+  if (armed) setHint(touch ? 'Tap a gold ring to drop the hay there. Tap Hay again to cancel.' : 'Pick a side (arrow keys or a gold ring). H cancels.');
 }
 
 function countdown(): string {
@@ -298,7 +327,9 @@ function startStage(i: number) {
   updateHud();
   updateSafeArea();
   const tw = twistOf(def);
-  if (i === 0 && onboarding()) {
+  if (def.twist === 'goat') {
+    setHint(GOAT_HINTS[i] ?? GOAT_HINTS[2] ?? null);
+  } else if (i === 0 && onboarding()) {
     setHint(touch ? 'Tap a glowing ring next to Bessie to move.' : 'Click a glowing ring, or use the arrow keys / WASD.');
   } else if (tw && i === 0) {
     setHint(tw.rule);
@@ -310,6 +341,7 @@ function startStage(i: number) {
 }
 
 function turnHints(t: TurnInfo, def: LevelDef) {
+  if (t.action.startsWith('hay-')) setHint(null); // the "pick a side" prompt is done
   const first = stageIdx === 0 && onboarding();
   const allFreed = t.state.freed.every(Boolean);
   if (t.freedNow >= 0) {
@@ -351,12 +383,18 @@ const LOG_ENTRIES = {
     "Heard a sneeze by the hay. Cows don't sneeze. Do they?",
     'Somebody sneezed. I said bless you. Then I saw the cows.',
   ],
+  goat: [
+    'The goat yelled and pointed at a cow. Good goat. Extra oats tomorrow.',
+    'A hay bale bleated at me. Then I saw the cow behind it. Long night.',
+    'The goat ate a hay bale I never put there. Behind it: a cow.',
+  ],
 } as const;
 
 function showCaught(c: Caught) {
   setPlayUi(true);
-  const pool =
-    c.by === 'dog'
+  const pool = c.goat
+    ? LOG_ENTRIES.goat
+    : c.by === 'dog'
       ? LOG_ENTRIES.dog
       : c.by === 'bump'
         ? LOG_ENTRIES.bump
@@ -377,7 +415,9 @@ function showCaught(c: Caught) {
       <p class="log-head">Farmer's log, 11:${minutes} pm</p>
       <h2 class="log-entry">${esc(entry)}</h2>
       <p class="log-aside">${
-        c.by === 'sleeper'
+        c.goat
+          ? 'The Goat got you. Hay with horns is not hay, and bales next to him get eaten.'
+          : c.by === 'sleeper'
           ? 'The dotted tiles wake the dog. Walk past them, never stop on them.'
           : c.by === 'sneeze'
             ? 'The pink rings show her earshot the turn before she sneezes.'
@@ -601,6 +641,8 @@ window.addEventListener('keydown', (e) => {
   if (dir) {
     e.preventDefault();
     stage.input(dir);
+  } else if (e.key === 'h' || e.key === 'H' || e.key === 'e' || e.key === 'E') {
+    toggleHay();
   } else if (e.key === 'z' || e.key === 'Z') {
     stage.undo();
   } else if (e.key === 'r' || e.key === 'R') {
@@ -629,6 +671,10 @@ canvas.addEventListener('pointercancel', () => (down = null));
 $('btn-undo').addEventListener('click', () => {
   unlockAudio();
   stage?.undo();
+});
+$('btn-hay').addEventListener('click', () => {
+  unlockAudio();
+  toggleHay();
 });
 $('btn-wait').addEventListener('click', () => {
   unlockAudio();

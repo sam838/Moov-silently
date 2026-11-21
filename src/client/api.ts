@@ -9,6 +9,8 @@ import type {
   StageCompleteResponse,
 } from '../shared/api';
 import { dayNumber, msUntilNextDay, planForDay } from '../shared/daily';
+import { levelById } from '../shared/levels';
+import type { LevelDef } from '../shared/types';
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; message: string };
 
@@ -41,9 +43,13 @@ export async function fetchInit(): Promise<{ data: InitResponse; offline: boolea
   if (r.ok && r.data && r.data.type === 'init') return { data: r.data, offline: false };
   const now = Date.now();
   // Local preview only: ?night=N plays night N offline (on Reddit everyone gets the real night).
-  const forced = Number(new URLSearchParams(window.location.search).get('night'));
+  const param = new URLSearchParams(window.location.search).get('night');
+  const forced = Number(param);
   const day = Number.isInteger(forced) && forced >= 1 ? forced : dayNumber(now);
   const plan = planForDay(day);
+  // ?night=goat previews the Goat night prototype.
+  const goat = ['goat-1', 'goat-2', 'goat-3'].map(levelById).filter((l): l is LevelDef => !!l);
+  if (param === 'goat' && goat.length === 3) plan.levels = goat;
   return {
     offline: true,
     data: {

@@ -1,8 +1,15 @@
 // One stage being played: board + actors + turn handling + animation + character chatter.
 import * as THREE from 'three';
 import {
+  DIRS,
+  DROPS,
+  dropFor,
+  GOAT_BITES,
   guardAt,
   initState,
+  isDrop,
+  key,
+  lightBlockers,
   isSneezeTurn,
   lanternOn,
   litTiles,
@@ -15,7 +22,17 @@ import {
   tileAt,
 } from '../shared/logic';
 import type { Caught, Dir, Level, LevelDef, MoveDir, RC, State } from '../shared/types';
-import { lookFor, makeCow, makeDog, makeFarmer, makeScarecrow, makeSleepingDog } from './actors/models';
+import {
+  lookFor,
+  makeCow,
+  makeDog,
+  makeFarmer,
+  makeGoat,
+  makeGoatHay,
+  makeHay,
+  makeScarecrow,
+  makeSleepingDog,
+} from './actors/models';
 import { createFx, type Fx } from './scene/fx';
 import { sfx } from './audio';
 import { buildBoard, INTRO_PROP_DELAY, introDelay, TILE_TOP, type Board } from './scene/board';
@@ -118,6 +135,15 @@ const LINES = {
   achoo: ['ACHOO!', 'AH-CHOO!'],
   sneezyIntro: ['I might sneeze. Just saying.', 'Hay fever season. Sorry in advance.'],
   statue: ["I'm a statue.", 'You saw nothing.', 'Moo? I mean... no.'],
+  // The Goat. He wants you caught.
+  goatPop: ['BAAA!', 'BAAAH! Surprise!', 'BLEHHH!'],
+  goatSmug: ['baaa.', '*chews*', 'Tell the farmer I said hi.', 'Nice plan. Was.'],
+  goatEyes: ['*eyes your hay*', 'Is that hay for me?', '*licks lips*', 'Snack delivery?'],
+  goatMunch: ['*munch*', '*crunch crunch*', 'Mmm. Cover.'],
+  goatBurp: ['*burp*', 'Delicious shade.', 'More, please.'],
+  goatHide: ['...', '*hay rustles*', '*suspicious chewing*'],
+  haySet: ['There. Shade.', 'Hay, farmer. Look at this instead.', 'Instant wall.'],
+  hayNo: ["Can't drop it there.", 'Not on his path.', 'No room.'],
   win: ['Freedom!', 'We did it!', 'Moo-ve over, farmer!'],
 };
 
@@ -129,6 +155,16 @@ export class Stage {
   private guards: Actor[] = [];
   private crowsA: Actor[] = [];
   private sleepersA: Actor[] = [];
+  /** Hay bales with the Goat inside (Level.hiders), and the goat that jumps out. */
+  private hidersA: Actor[] = [];
+  private poppedGoats: (THREE.Group | null)[] = [];
+  /** Hungry goats (Level.munchers). */
+  private munchersA: Actor[] = [];
+  /** Dropped bales on the board, keyed by tile. */
+  private baleObjs = new Map<string, THREE.Group>();
+  private armed = false;
+  private lastGoat: THREE.Object3D | null = null;
+  private nextGoatTalk = performance.now() + 6000;
   private nextSnore = performance.now() + 2500;
   private lanterns: THREE.PointLight[] = [];
   private history: State[];
@@ -189,6 +225,16 @@ export class Stage {
     // Twist props: pushable scarecrows and sleeping dogs.
     L.crows.forEach((p) => this.crowsA.push(this.makeActor(makeScarecrow(), p, Math.PI)));
     L.sleepers.forEach((p, i) => this.sleepersA.push(this.makeActor(makeSleepingDog(), p, 0.6 + i * 2.1)));
+    // The Goat: hiding in a bale, or standing around hungry.
+    L.hiders.forEach((p) => {
+      // Same size as real hay: the horns and the shuffling are the only tells.
+      const a = this.makeActor(makeGoatHay(), p, 0);
+      a.baseScale = 1;
+      a.obj.scale.setScalar(1);
+      this.hidersA.push(a);
+      this.poppedGoats.push(null);
+    });
+    L.munchers.forEach((p) => this.munchersA.push(this.makeActor(makeGoat(), p, Math.PI * 0.85)));
 
     this.history = [initState(L)];
     this.shown = this.history[0]!;
@@ -222,7 +268,7 @@ export class Stage {
 
   /** Everything that pops in after its tile during the opening (everyone except Bessie). */
   private popIns(): Actor[] {
-    return [...this.friends, ...this.guards, ...this.crowsA, ...this.sleepersA];
+    return [...this.friends, ...this.guards, ...this.crowsA, ...this.sleepersA, ...this.hidersA, ...this.munchersA];
   }
 
   private demoTick() {
@@ -234,7 +280,8 @@ export class Stage {
       const { pos, face } = guardAt(g, this.demoT);
       this.moveActor(a, this.board.toWorld(pos), { face: angleFor(face[0], face[1]), hop: 0.05, dur: 420 });
     });
-    this.board.setLight(litTiles(L, this.demoT, this.shown.crows), litTiles(L, this.demoT + 1, this.shown.crows));
+    const bl = lightBlockers(L, this.shown);
+    this.board.setLight(litTiles(L, this.demoT, bl), litTiles(L, this.demoT + 1, bl));
   }
 
   // ---------- opening animation ----------
@@ -329,6 +376,34 @@ export class Stage {
     return this.mode === 'play' || this.mode === 'anim';
   }
 
+  /** Hay bales Bessie can still drop on this stage. */
+  get hayLeft(): number {
+    return this.shown.stock;
+  }
+
+  /** Has this stage got hay to drop at all? */
+  get hasHay(): boolean {
+    return (this.level.bales ?? 0) > 0;
+  }
+
+  /** Is the next direction a hay drop instead of a step? */
+  get hayArmed(): boolean {
+    return this.armed;
+  }
+
+  /** Hay button: the next direction drops a bale on that side instead of walking. */
+  toggleHay(): boolean {
+    if (this.demo || !this.isPlaying) return this.armed;
+    if (this.mode === 'intro') this.skipIntro();
+    this.armed = !this.armed && this.shown.stock > 0 && this.dropDirs(this.shown).length > 0;
+    if (!this.armed && this.shown.stock > 0 && this.dropDirs(this.shown).length === 0) {
+      this.bubbles.say(this.bessie.obj, 'No room to drop it here.', { ms: 1500 });
+    }
+    this.lastInput = performance.now();
+    if (this.mode === 'play') this.refreshStatic();
+    return this.armed;
+  }
+
   private makeActor(obj: THREE.Group, at: RC, rot: number): Actor {
     const p = this.board.toWorld(at);
     obj.position.copy(p);
@@ -410,6 +485,25 @@ export class Stage {
         if (a === this.bessie && !this.demo) this.fx.dust(a.obj.position);
       }
     }
+    // The Goat: the hay he hides in shuffles now and then (the tell); the hungry one chews.
+    this.hidersA.forEach((a, i) => {
+      if (!this.shown.hidden[i]) return;
+      const burst = (time + a.phase) % 4.2;
+      a.rig.rotation.z = burst < 0.45 ? Math.sin(burst * 40) * 0.05 : 0;
+      const horns = a.obj.getObjectByName('horns');
+      if (horns) horns.position.y = burst < 0.45 ? 0.03 : Math.sin(time * 1.3 + a.phase) * 0.008;
+    });
+    this.munchersA.forEach((a) => {
+      const jaw = a.obj.getObjectByName('jaw');
+      if (jaw) jaw.position.x = Math.sin(time * 9 + a.phase) * 0.012;
+      const head = a.obj.getObjectByName('head');
+      if (head) head.rotation.x = Math.sin(time * 0.7 + a.phase) * 0.12;
+    });
+    this.poppedGoats.forEach((g) => {
+      const jaw = g?.getObjectByName('jaw');
+      if (jaw) jaw.position.x = Math.sin(time * 9) * 0.012;
+    });
+
     // farmer sway + lantern flicker
     this.guards.forEach((g, i) => {
       g.rig.rotation.z = Math.sin(time * 1.6 + g.phase) * 0.04;
@@ -439,6 +533,19 @@ export class Stage {
     if (this.mode === 'anim' && !animating) {
       this.mode = 'play';
       this.afterAnim();
+    }
+
+    // The Goat mutters (a gentle nudge to look at him).
+    if (this.mode === 'play' && now > this.nextGoatTalk && (this.munchersA.length || this.hidersA.length)) {
+      this.nextGoatTalk = now + 7000 + Math.random() * 5000;
+      const m = pick(this.munchersA);
+      const hidden = this.hidersA.filter((_, i) => this.shown.hidden[i]);
+      if (m && this.shown.bales.length && Math.random() < 0.7) this.bubbles.say(m.obj, pick(LINES.goatEyes), { ms: 1800 });
+      else if (m && Math.random() < 0.5) this.bubbles.say(m.obj, pick(LINES.goatEyes), { ms: 1800 });
+      else if (hidden.length && Math.random() < 0.6) {
+        const h = pick(hidden);
+        if (h) this.bubbles.say(h.obj, pick(LINES.goatHide), { ms: 1400, height: 0.7 });
+      }
     }
 
     // Idle chatter
@@ -483,8 +590,9 @@ export class Stage {
   /** Update lights, rings, pens to match the shown state. */
   private refreshStatic() {
     const s = this.shown;
-    const now = litTiles(this.level, s.t, s.crows);
-    const next = litTiles(this.level, s.t + 1, s.crows);
+    const bl = lightBlockers(this.level, s);
+    const now = litTiles(this.level, s.t, bl);
+    const next = litTiles(this.level, s.t + 1, bl);
     this.board.setLight(now, next);
     // Sneeze warning: the turn before she sneezes, show her earshot.
     const at = this.sneezerAt(s);
@@ -495,7 +603,9 @@ export class Stage {
           if (Math.abs(dr) + Math.abs(dc) <= SNEEZE_RANGE) ear.add(`${at[0] + dr},${at[1] + dc}`);
     }
     this.board.setEarshot(ear);
-    this.board.setRings(s.b, !this.demo && (this.mode === 'play' || this.mode === 'anim') ? this.validDirs(s) : []);
+    if (this.armed && (s.stock <= 0 || this.dropDirs(s).length === 0)) this.armed = false;
+    const live = !this.demo && (this.mode === 'play' || this.mode === 'anim');
+    this.board.setRings(s.b, live ? (this.armed ? this.dropDirs(s) : this.validDirs(s)) : [], this.armed);
     this.board.pens.forEach((p, i) => {
       const rails = p.getObjectByName('rails');
       if (rails) rails.position.y = s.freed[i] ? -0.5 : 0;
@@ -507,6 +617,11 @@ export class Stage {
 
   private validDirs(s: State): MoveDir[] {
     return MOVES.filter((d) => !step(this.level, s, d).invalid);
+  }
+
+  private dropDirs(s: State): MoveDir[] {
+    if (s.stock <= 0) return [];
+    return MOVES.filter((d) => !step(this.level, s, dropFor(d)).invalid);
   }
 
   input(action: Dir): void {
@@ -523,14 +638,30 @@ export class Stage {
     if (this.mode !== 'play') return;
     const cur = this.history[this.history.length - 1];
     if (!cur) return;
+    if (this.armed) {
+      // Hay mode: a direction drops the bale on that side; Wait just puts the hay away.
+      this.armed = false;
+      if (action === 'wait') {
+        this.refreshStatic();
+        this.events.onChange(cur.t);
+        return;
+      }
+      if (!isDrop(action)) action = dropFor(action);
+    }
     const r = step(this.level, cur, action);
     if (r.invalid) {
       this.bumpFeedback(action);
+      if (isDrop(action)) {
+        this.bubbles.say(this.bessie.obj, pick(LINES.hayNo), { ms: 1400 });
+        this.refreshStatic();
+        this.events.onChange(cur.t);
+      }
       return;
     }
     const prev = cur;
     this.shown = r.state;
     this.animateTurn(prev, r.state, action, r.freedNow);
+    this.goatReactions(prev, r.state, r.dropped, r.popped, r.eaten);
     if (r.caught) {
       this.mode = 'caught';
       this.board.setRings(r.state.b, []);
@@ -547,12 +678,14 @@ export class Stage {
     }
     const L = this.level;
     const inGrass = tileAt(L, r.state.b[0], r.state.b[1]) === 'T';
-    const next = litTiles(L, r.state.t + 1, r.state.crows);
+    const next = litTiles(L, r.state.t + 1, lightBlockers(L, r.state));
     const nextToDanger = MOVES.some((d) => {
       const o = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] }[d];
       return next.has(`${r.state.b[0] + (o[0] ?? 0)},${r.state.b[1] + (o[1] ?? 0)}`);
     });
-    if (action === 'wait') {
+    if (r.dropped) {
+      if (r.popped < 0 && Math.random() < 0.5) this.bubbles.say(this.bessie.obj, pick(LINES.haySet), { ms: 1400 });
+    } else if (action === 'wait') {
       sfx.wait();
       if (Math.random() < 0.35) this.bubbles.say(this.bessie.obj, pick(LINES.wait), { ms: 1200 });
     } else {
@@ -571,6 +704,152 @@ export class Stage {
     }
     this.events.onChange(r.state.t);
     this.events.onTurn({ action, state: r.state, freedNow: r.freedNow, inGrass, nextToDanger });
+  }
+
+  /** Hay drops, the Goat jumping out of his bale, and the Goat eating your hay. Runs for fatal turns too. */
+  private goatReactions(prev: State, next: State, dropped: RC | null, popped: number, eaten: RC[]) {
+    if (dropped) {
+      const obj = makeHay();
+      const at = this.board.toWorld(dropped);
+      obj.position.copy(at);
+      this.root.add(obj);
+      this.baleObjs.set(key(dropped), obj);
+      sfx.drop();
+      const t0 = performance.now();
+      const tick = () => {
+        const k = clamp01((performance.now() - t0) / 330);
+        obj.position.y = at.y + (1 - easeOutBounce(k)) * 1.6;
+        if (k < 1 && !this.disposed) requestAnimationFrame(tick);
+        else {
+          this.fx.dust(at);
+          this.world.addTrauma(0.12);
+        }
+      };
+      tick();
+    }
+    // Bites: the bale shrinks; the last bite makes it vanish.
+    const m = this.munchersA[0];
+    next.bales.forEach((p, i) => {
+      const was = prev.bales.findIndex((q) => same(q, p));
+      const bitten = (next.bites[i] ?? 0) > (was >= 0 ? (prev.bites[was] ?? 0) : 0);
+      if (!bitten) return;
+      const obj = this.baleObjs.get(key(p));
+      if (obj) this.scaleTo(obj, 1 - 0.35 * ((next.bites[i] ?? 0) / GOAT_BITES));
+      const goat = this.nearestMuncher(p);
+      sfx.munch();
+      if (goat) {
+        this.faceToward(goat, p);
+        this.bubbles.say(goat.obj, pick(LINES.goatMunch), { ms: 1300 });
+      }
+    });
+    for (const p of eaten) {
+      const k = key(p);
+      const obj = this.baleObjs.get(k);
+      this.baleObjs.delete(k);
+      const goat = this.nearestMuncher(p);
+      if (goat) {
+        this.faceToward(goat, p);
+        this.lastGoat = goat.obj;
+        window.setTimeout(() => !this.disposed && this.bubbles.say(goat.obj, pick(LINES.goatBurp), { ms: 1600 }), 260);
+      }
+      sfx.munch();
+      if (obj) {
+        this.fx.dust(obj.position);
+        this.scaleTo(obj, 0.001, () => this.root.remove(obj));
+      }
+    }
+    if (m && !eaten.length && !next.bales.length) this.lastGoat = this.lastGoat ?? m.obj;
+    if (popped >= 0) this.popGoat(popped, next);
+  }
+
+  private nearestMuncher(p: RC): Actor | undefined {
+    let best: Actor | undefined;
+    let bestD = Infinity;
+    this.level.munchers.forEach((q, i) => {
+      const d = manhattan(p, q);
+      if (d < bestD) {
+        bestD = d;
+        best = this.munchersA[i];
+      }
+    });
+    return best;
+  }
+
+  private faceToward(a: Actor, p: RC) {
+    const at = this.board.toTile(a.obj.position);
+    if (at) this.moveActor(a, a.obj.position.clone(), { dur: 160, hop: 0, face: angleFor(p[0] - at[0], p[1] - at[1]) });
+  }
+
+  private scaleTo(obj: THREE.Object3D, to: number, done?: () => void) {
+    const from = obj.scale.x;
+    const t0 = performance.now();
+    const tick = () => {
+      const k = clamp01((performance.now() - t0) / 260);
+      obj.scale.setScalar(Math.max(0.001, from + (to - from) * k));
+      if (k < 1 && !this.disposed) requestAnimationFrame(tick);
+      else done?.();
+    };
+    tick();
+  }
+
+  /** BAAA! The bale was the Goat. He bursts out, yells, and (unless you got caught) trots off. */
+  private popGoat(i: number, next: State) {
+    const hider = this.hidersA[i];
+    const at = this.level.hiders[i];
+    if (!hider || !at) return;
+    hider.obj.visible = false;
+    this.poppedGoats[i]?.removeFromParent();
+    const goat = makeGoat();
+    const p = this.board.toWorld(at);
+    goat.position.copy(p);
+    goat.scale.setScalar(ACTOR_SCALE);
+    this.root.add(goat);
+    this.poppedGoats[i] = goat;
+    this.lastGoat = goat;
+    // Face the cow that disturbed him.
+    const cow = [next.b, ...next.line].find((c) => manhattan(c, at) === 1) ?? next.b;
+    goat.rotation.y = angleFor(cow[0] - at[0], cow[1] - at[1]);
+    // Hay explodes off him.
+    this.fx.burst(p.clone().setY(p.y + 0.4), {
+      count: 18,
+      colors: [0xe0b94f, 0xb88d2c, 0xf2d27a],
+      speed: 2.6,
+      up: 0.7,
+      size: 0.07,
+      life: 0.9,
+      gravity: 6,
+    });
+    this.world.addTrauma(0.4);
+    sfx.bleat();
+    this.bubbles.say(goat, pick(LINES.goatPop), { ms: 1400, kind: 'shout', height: 1.0 });
+    const t0 = performance.now();
+    const hop = () => {
+      const k = clamp01((performance.now() - t0) / 420);
+      goat.position.y = p.y + Math.sin(Math.PI * k) * 0.55;
+      if (k < 1 && !this.disposed) requestAnimationFrame(hop);
+    };
+    hop();
+    // Trot off the farm a moment later, unless he gets to gloat over a caught cow.
+    window.setTimeout(() => {
+      if (this.disposed || this.mode === 'caught' || this.poppedGoats[i] !== goat) return;
+      const away: RC = [at[0] - (cow[0] - at[0]) * 4, at[1] - (cow[1] - at[1]) * 4];
+      const to = this.board.toWorld(away);
+      goat.rotation.y = angleFor(away[0] - at[0], away[1] - at[1]);
+      const t1 = performance.now();
+      const from = goat.position.clone();
+      const run = () => {
+        const k = clamp01((performance.now() - t1) / 900);
+        goat.position.lerpVectors(from, to, k);
+        goat.position.y = from.y + Math.abs(Math.sin(k * Math.PI * 4)) * 0.15;
+        goat.scale.setScalar(ACTOR_SCALE * Math.max(0.001, 1 - Math.max(0, k - 0.6) / 0.4));
+        if (k < 1 && !this.disposed) requestAnimationFrame(run);
+        else if (this.poppedGoats[i] === goat) {
+          goat.removeFromParent();
+          this.poppedGoats[i] = null;
+        }
+      };
+      run();
+    }, 1300);
   }
 
   /** Chatter and sound for the nightly twists after a safe move. */
@@ -656,7 +935,8 @@ export class Stage {
       const was = prev.crows[i];
       if (a && was && !same(p, was)) this.moveActor(a, this.board.toWorld(p), { hop: 0.05 });
     });
-    this.board.setLight(litTiles(L, next.t, next.crows), litTiles(L, next.t + 1, next.crows));
+    const bl = lightBlockers(L, next);
+    this.board.setLight(litTiles(L, next.t, bl), litTiles(L, next.t + 1, bl));
   }
 
   private dropRails(rails: THREE.Object3D) {
@@ -672,14 +952,14 @@ export class Stage {
   private bumpFeedback(action: Dir) {
     sfx.bump();
     if (action === 'wait') return;
-    const o = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] }[action];
+    const o = DIRS[isDrop(action) ? DROPS[action] : action];
     const a = this.bessie;
     const base = this.board.toWorld(this.shown.b);
     const t0 = performance.now();
     const tick = () => {
       const k = Math.min(1, (performance.now() - t0) / 160);
       const d = Math.sin(Math.PI * k) * 0.14;
-      a.obj.position.set(base.x + (o[1] ?? 0) * d, base.y, base.z + (o[0] ?? 0) * d);
+      a.obj.position.set(base.x + o[1] * d, base.y, base.z + o[0] * d);
       if (k < 1 && !this.disposed) requestAnimationFrame(tick);
     };
     tick();
@@ -723,6 +1003,17 @@ export class Stage {
                     : LINES.caughtFarmer;
           this.bubbles.say(guard.obj, pick(line), { ms: 3500, height: 1.15 });
         }, 650);
+      }
+      // The Goat gloats.
+      const goat = c.goat
+        ? (this.lastGoat ?? this.poppedGoats.find((g) => g !== null) ?? this.munchersA[0]?.obj ?? null)
+        : null;
+      if (goat) {
+        window.setTimeout(() => {
+          if (this.disposed) return;
+          sfx.bleat();
+          this.bubbles.say(goat, pick(LINES.goatSmug), { ms: 3000, height: 1.0 });
+        }, 1250);
       }
       // Bessie rears up like a statue
       this.bessie.rig.rotation.x = -0.45;
@@ -771,6 +1062,34 @@ export class Stage {
       const p = s.crows[i];
       if (p) this.moveActor(a, this.board.toWorld(p), { dur, hop: 0 });
     });
+    // Goats back in their hay; dropped bales match the state.
+    this.hidersA.forEach((a, i) => {
+      a.obj.visible = !!s.hidden[i];
+      if (s.hidden[i]) {
+        this.poppedGoats[i]?.removeFromParent();
+        this.poppedGoats[i] = null;
+      }
+    });
+    const want = new Map(s.bales.map((p, i) => [key(p), s.bites[i] ?? 0]));
+    for (const [k, obj] of this.baleObjs) {
+      if (!want.has(k)) {
+        obj.removeFromParent();
+        this.baleObjs.delete(k);
+      }
+    }
+    s.bales.forEach((p) => {
+      const k = key(p);
+      let obj = this.baleObjs.get(k);
+      if (!obj) {
+        obj = makeHay();
+        obj.position.copy(this.board.toWorld(p));
+        this.root.add(obj);
+        this.baleObjs.set(k, obj);
+      }
+      obj.scale.setScalar(1 - 0.35 * ((want.get(k) ?? 0) / GOAT_BITES));
+    });
+    this.armed = false;
+    this.lastGoat = null;
     L.guards.forEach((g, i) => {
       const a = this.guards[i];
       if (!a) return;

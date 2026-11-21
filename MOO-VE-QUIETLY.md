@@ -153,6 +153,14 @@ One twist per night, by UTC weekday. Stage 1 teaches it alone, stage 2 tests it,
 
 The generator only keeps a twist level when the twist changes the solution (detour cost, a gap that is needed, a sneeze that costs moves, or a scarecrow the best route must push to make a shadow).
 
+### Prototype (Nov 20): hay drops and the Goat
+Hand-made "Goat night" (`goat-1..3` in `pool.json`), previewed offline with `?night=goat`. Not in the schedule yet.
+
+- **Hay drops** (`bales: N` on a level): actions `hay-up/down/left/right` drop a bale on the tile next to Bessie. It uses the turn (Bessie stays, guards step). Only onto `.`/`T`, never onto a guard's patrol tile, a cow, a goat, a scarecrow or another bale. A dropped bale blocks walking and light like `H`. UI: Hay button (or H key), then a gold ring.
+- **The Goat hiding in hay** (`G` tile): looks like hay (the tells: horn tips, one ear, the bale shuffles). Blocks walking and light while hidden. When a cow ends a turn next to him he jumps out ("BAAA!"), his tile opens and his shade is gone, checked the same turn.
+- **The hungry Goat** (`M` tile): blocks walking, not light. Every turn, each dropped bale next to him takes a bite; after 2 bites (`GOAT_BITES`) it's eaten, before that turn's light check. So a bale next to him covers you for the turn you drop it and the next.
+- A catch is flagged `goat` when his trick did it (he popped/ate this turn, or the hay he ate / pretended to be would have hidden you). The caught card then shows his notebook page, and he gloats.
+
 ### Guards
 - **Farmer:** lantern lights `range` tiles straight ahead (usually 2–3). Faces the direction of his next step.
 - **Dog:** same rule, shorter range (usually 2).
