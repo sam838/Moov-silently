@@ -161,6 +161,16 @@ Hand-made "Goat night" (`goat-1..3` in `pool.json`), previewed offline with `?ni
 - **The hungry Goat** (`M` tile): blocks walking, not light. Every turn, each dropped bale next to him takes a bite; after 2 bites (`GOAT_BITES`) it's eaten, before that turn's light check. So a bale next to him covers you for the turn you drop it and the next.
 - A catch is flagged `goat` when his trick did it (he popped/ate this turn, or the hay he ate / pretended to be would have hidden you). The caught card then shows his notebook page, and he gloats.
 
+### Places (added Nov 22)
+Each night happens at one place, the same for everyone (`placeForDay` in `daily.ts`, sent as `place` in `/api/init`). Looks only: the rules and the level maps don't change.
+
+| Place | When | Ground and hiding spots | Around the board |
+|---|---|---|---|
+| Farm | 2 nights out of 3 | Turf tiles, tall grass | Red barn, silo, trough, pine trees, bushes, flowers |
+| Desert ranch | Every 3rd night (Night 12, 15, 18…) | Sand tiles, red-clay path, tall sagebrush | Adobe ranch house, turning windmill pump, trough, saguaros, prickly pears, red mesas, purple night sky |
+
+Preview offline with `?place=desert` (works with `?night=N` and `?night=goat`). Looks per place: `src/client/scene/places.ts`; models: `tools/art/map.mjs`, `tools/art/desert.mjs`.
+
 ### Guards
 - **Farmer:** lantern lights `range` tiles straight ahead (usually 2–3). Faces the direction of his next step.
 - **Dog:** same rule, shorter range (usually 2).

@@ -21,7 +21,7 @@ import {
   step,
   tileAt,
 } from '../shared/logic';
-import type { Caught, Dir, Level, LevelDef, MoveDir, RC, State } from '../shared/types';
+import type { Caught, Dir, Level, LevelDef, MoveDir, Place, RC, State } from '../shared/types';
 import {
   lookFor,
   makeCow,
@@ -52,6 +52,8 @@ export type StageOptions = {
   demo?: boolean;
   /** Play the opening build-in animation (default true). */
   intro?: boolean;
+  /** Where tonight happens (looks only, default the farm). */
+  place?: Place;
 };
 
 export type StageEvents = {
@@ -198,10 +200,10 @@ export class Stage {
     this.fx = fxFor(world);
     this.level = makeLevel(def);
     const L = this.level;
-    this.board = buildBoard(L);
+    this.board = buildBoard(L, opts.place);
     this.root.add(this.board.group);
     world.scene.add(this.root);
-    world.setScenery(this.board.size.w, this.board.size.d);
+    world.setScenery(this.board.size.w, this.board.size.d, opts.place);
     world.fit(this.board.size.w, this.board.size.d);
 
     this.bessie = this.makeActor(makeCow(lookFor('Bessie', 0)), this.demo ? this.hideSpot() : L.start, Math.PI);

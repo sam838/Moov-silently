@@ -1,6 +1,9 @@
 // Renderer, camera, night lighting, scenery around the board, and the frame loop.
 import * as THREE from 'three';
-import { makeBarn, makeTree, mat } from '../actors/models';
+import { modelCopy, modelMesh, type ModelName } from '../actors/assets';
+import type { Place } from '../../shared/types';
+import { makeBarn, makeTree } from '../actors/models';
+import { PLACE_LOOKS } from './places';
 
 export type FrameFn = (dt: number, time: number) => void;
 
@@ -19,7 +22,8 @@ export type World = {
   pick: (x: number, y: number, objs: THREE.Object3D[]) => THREE.Intersection | null;
   groundAt: (x: number, y: number, height: number) => THREE.Vector3 | null;
   project: (v: THREE.Vector3) => { x: number; y: number; visible: boolean };
-  setScenery: (w: number, d: number) => void;
+  /** Sky, ground and scenery for a board of w × d tiles at a place. */
+  setScenery: (w: number, d: number, place?: Place) => void;
   /** Swoop the camera down onto the board over `ms` milliseconds. */
   playIntro: (ms: number) => void;
   /** Jump the camera straight to its resting position. */
@@ -46,7 +50,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 
   // Night lighting: cool moon + soft sky fill. Lanterns (warm point lights) are added by the guards.
   // Softer, less blue fill so greens stay green; the moon is the key light (2–3 per r155+ units).
-  scene.add(new THREE.HemisphereLight(0x8fa3d6, 0x3a3226, 1.25));
+  const hemi = new THREE.HemisphereLight(0x8fa3d6, 0x3a3226, 1.25);
+  scene.add(hemi);
   const moon = new THREE.DirectionalLight(0xd6e0ff, 2.8);
   moon.position.set(-5, 10, 4);
   moon.castShadow = true;
@@ -58,7 +63,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   scene.add(moon, moon.target);
 
   // Ground
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), mat(0x1d3b27));
+  const groundMat = new THREE.MeshStandardMaterial({ color: 0x1d3b27, roughness: 0.85 });
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.25;
   ground.receiveShadow = true;
@@ -93,32 +99,140 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const scenery = new THREE.Group();
   scene.add(scenery);
   let sceneryKey = '';
-  const setScenery = (w: number, d: number) => {
-    const k = `${w}x${d}`;
+  let tufts: THREE.InstancedMesh | null = null;
+  /** Windmill rotors (named "rotor" in the models), turned every frame. */
+  const rotors: THREE.Object3D[] = [];
+  const setScenery = (w: number, d: number, place: Place = 'farm') => {
+    const k = `${w}x${d}@${place}`;
     if (k === sceneryKey) return;
     sceneryKey = k;
+    const look = PLACE_LOOKS[place];
+    scene.background = new THREE.Color(look.sky);
+    fog.color.setHex(look.sky);
+    groundMat.color.setHex(look.ground);
+    hemi.color.setHex(look.hemiSky);
+    hemi.groundColor.setHex(look.hemiGround);
+    tufts?.geometry.dispose();
+    tufts?.dispose();
+    tufts = null;
+    rotors.length = 0;
     scenery.clear();
     let seed = 7;
     const rnd = () => {
       seed = (seed * 16807) % 2147483647;
       return seed / 2147483647;
     };
-    const barn = makeBarn();
-    barn.position.set(-w / 2 - 2.6, -0.25, -d / 2 + 0.5);
-    barn.rotation.y = 0.5;
-    scenery.add(barn);
+    const UP = new THREE.Vector3(0, 1, 0);
+    // Everything placed so far, as circles, so nothing overlaps.
+    const taken: { x: number; z: number; r: number }[] = [];
+    const isClear = (x: number, z: number, r: number) => taken.every((t) => Math.hypot(x - t.x, z - t.z) > r + t.r);
+    const offBoard = (x: number, z: number, margin: number) => Math.abs(x) > w / 2 + margin || Math.abs(z) > d / 2 + margin;
+    // In front of the board, between it and the camera: only low things go there.
+    const cameraSide = (x: number, z: number) => z > d / 2 + 0.3 && Math.abs(x) < w / 2 + 2;
+    const add = (o: THREE.Object3D, x: number, z: number, r: number, turn: number, scale: number) => {
+      o.position.set(x, -0.25, z);
+      o.rotation.y = turn;
+      o.scale.setScalar(scale);
+      scenery.add(o);
+      taken.push({ x, z, r });
+      const rotor = o.getObjectByName('rotor');
+      if (rotor) rotors.push(rotor);
+    };
+    const put = (name: ModelName, x: number, z: number, r: number, turn = rnd() * Math.PI * 2, scale = 1) => {
+      const o = modelCopy(name);
+      if (o) add(o, x, z, r, turn, scale);
+    };
+
+    // The home corner, behind the board on the left: the main building, something tall at its side
+    // and a water trough nearby (offsets in the building's own frame).
+    const homeX = -w / 2 - 2.6;
+    const homeZ = -d / 2 + 0.5;
+    const homeTurn = 0.5;
+    const nearHome = (lx: number, lz: number) =>
+      new THREE.Vector3(lx, 0, lz).applyAxisAngle(UP, homeTurn).add(new THREE.Vector3(homeX, 0, homeZ));
+    if (place === 'desert') {
+      put('ranch', homeX, homeZ, 1.6, homeTurn);
+      const pump = nearHome(-2.4, -0.2);
+      put('windpump', pump.x, pump.z, 0.6, homeTurn);
+      const trough = nearHome(-2.3, 1.1);
+      put('trough', trough.x, trough.z, 0.45, homeTurn + 1.4);
+    } else {
+      add(makeBarn(), homeX, homeZ, 1.8, homeTurn, 1);
+      const silo = nearHome(-2.1, -0.5);
+      put('silo', silo.x, silo.z, 0.6, rnd());
+      const trough = nearHome(1.9, 1.7);
+      put('trough', trough.x, trough.z, 0.5, homeTurn + 0.3);
+    }
+
+    // Small things in a ring close around the board, where the camera can see them.
+    const ring = (name: ModelName, count: number, r: number, low: boolean, scale: () => number) => {
+      for (let tries = 0, n = 0; tries < 200 && n < count; tries++) {
+        const x = (rnd() - 0.5) * (w + 7);
+        const z = (rnd() - 0.5) * (d + 6);
+        if (!offBoard(x, z, 0.35 + r) || !isClear(x, z, r) || (!low && cameraSide(x, z))) continue;
+        put(name, x, z, r, rnd() * Math.PI * 2, scale());
+        n++;
+      }
+    };
+    if (place === 'desert') {
+      ring('pricklypear', 7, 0.35, false, () => 0.8 + rnd() * 0.5);
+      ring('rock', 8, 0.3, true, () => 0.7 + rnd() * 0.6);
+      // Red rock far out behind the board; the fog turns it into a skyline.
+      for (let i = 0, tries = 0; i < 6 && tries < 60; tries++) {
+        const a = Math.PI * (1.08 + rnd() * 0.84);
+        const dist = 15 + rnd() * 6;
+        const x = Math.cos(a) * dist;
+        const z = Math.sin(a) * dist - 3;
+        if (!isClear(x, z, 3)) continue;
+        put('mesa', x, z, 3, rnd() * Math.PI * 2, 1.3 + rnd() * 0.9);
+        i++;
+      }
+    } else {
+      ring('bush', 8, 0.45, false, () => 0.85 + rnd() * 0.4);
+      ring('stump', 2, 0.35, false, () => 1);
+      ring('rock', 6, 0.3, true, () => 0.7 + rnd() * 0.5);
+      ring('flowers', 10, 0.3, true, () => 0.9 + rnd() * 0.3);
+    }
+
+    // Trees on the farm, saguaros in the desert (fewer of them).
+    const tall = place === 'desert' ? 24 : 46;
     let placed = 0;
-    for (let tries = 0; tries < 400 && placed < 46; tries++) {
+    for (let tries = 0; tries < 400 && placed < tall; tries++) {
       const x = (rnd() - 0.5) * 26;
       const z = (rnd() - 0.5) * 26 - 3;
-      if (Math.abs(x) < w / 2 + 0.9 && Math.abs(z) < d / 2 + 0.9) continue;
-      if (Math.hypot(x - barn.position.x, z - barn.position.z) < 2.2) continue;
+      if (!offBoard(x, z, 0.9) || !isClear(x, z, 0.45)) continue;
       if (z > d / 2 + 2.5 && Math.abs(x) < w / 2 + 2) continue; // keep the camera side open
-      const t = makeTree(0.8 + rnd() * 0.7);
-      t.position.set(x, -0.25, z);
-      t.rotation.y = rnd() * Math.PI;
-      scenery.add(t);
+      if (place === 'desert') {
+        const cactus = modelCopy('saguaro');
+        if (cactus) add(cactus, x, z, 0.45, rnd() * Math.PI, 0.8 + rnd() * 0.6);
+      } else {
+        const t = makeTree(0.8 + rnd() * 0.7);
+        add(t, x, z, 0.45, rnd() * Math.PI, t.scale.x);
+      }
       placed++;
+    }
+
+    // Tufts all over the ground, one instanced mesh.
+    const tuft = modelMesh(look.tuft);
+    if (tuft) {
+      const TUFTS = place === 'desert' ? 120 : 220;
+      tufts = new THREE.InstancedMesh(tuft.geometry, tuft.material, TUFTS);
+      tufts.receiveShadow = true;
+      const m4 = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      let n = 0;
+      for (let tries = 0; tries < TUFTS * 4 && n < TUFTS; tries++) {
+        const a = rnd() * Math.PI * 2;
+        const dist = Math.sqrt(rnd()) * 16;
+        const x = Math.cos(a) * dist;
+        const z = Math.sin(a) * dist;
+        if (!offBoard(x, z, 0.3) || !isClear(x, z, 0.05)) continue;
+        const sc = 0.8 + rnd() * 0.7;
+        m4.compose(new THREE.Vector3(x, -0.25, z), q.setFromAxisAngle(UP, rnd() * Math.PI * 2), new THREE.Vector3(sc, sc, sc));
+        tufts.setMatrixAt(n++, m4);
+      }
+      tufts.count = n;
+      scenery.add(tufts);
     }
     flyBase.length = 0;
     for (let i = 0; i < FLIES; i++) {
@@ -288,6 +402,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       );
     }
     for (const fn of frameFns) fn(dt, time);
+    for (const r of rotors) r.rotation.z -= dt * 1.4;
     for (let i = 0; i < flyBase.length; i++) {
       const base = flyBase[i];
       const sd = flySeed[i];

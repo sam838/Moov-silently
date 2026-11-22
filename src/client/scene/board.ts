@@ -1,8 +1,10 @@
 // The farm board: tiles, props, light overlays (bright = now, dim = next turn) and move rings.
 import * as THREE from 'three';
 import { blocks, tileAt, wakeTiles } from '../../shared/logic';
-import type { Level, MoveDir, RC } from '../../shared/types';
+import type { Level, MoveDir, Place, RC } from '../../shared/types';
+import { modelMesh } from '../actors/assets';
 import { makeFence, makeGate, makeHay, makePen, mat, rbox } from '../actors/models';
+import { PLACE_LOOKS } from './places';
 
 export type Board = {
   group: THREE.Group;
@@ -47,8 +49,10 @@ const parseKey = (k: string): RC => {
 };
 const MOVES: readonly MoveDir[] = ['up', 'down', 'left', 'right'];
 const DIR_OFFSETS: Record<MoveDir, RC> = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
+const UP = new THREE.Vector3(0, 1, 0);
 
-export function buildBoard(L: Level): Board {
+export function buildBoard(L: Level, place: Place = 'farm'): Board {
+  const look = PLACE_LOOKS[place];
   const group = new THREE.Group();
   const ox = (L.cols - 1) / 2;
   const oz = (L.rows - 1) / 2;
@@ -61,35 +65,57 @@ export function buildBoard(L: Level): Board {
   };
 
   // Base slab + rim
-  const slab = new THREE.Mesh(rbox(L.cols + 0.5, 0.3, L.rows + 0.5, 0.08), mat(0x3b2b22));
+  const slab = new THREE.Mesh(rbox(L.cols + 0.5, 0.3, L.rows + 0.5, 0.08), mat(look.slab));
   slab.position.y = -0.12;
   slab.receiveShadow = true;
   group.add(slab);
 
-  // Tiles (instanced). Two greens in a checker for readability.
-  const tileGeo = rbox(0.94, 0.16, 0.94, 0.04);
-  const tileMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
-  const tiles = new THREE.InstancedMesh(tileGeo, tileMat, L.rows * L.cols);
-  tiles.receiveShadow = true;
+  let seed = L.id.length * 9301;
+  const rnd = () => {
+    seed = (seed * 9301 + 49297) % 233280;
+    return seed / 233280;
+  };
+
+  // Tiles (instanced). The place's hand-made blocks (art/tile, art/sand_tile, ...) when loaded, else plain boxes.
+  // Instance colours tint them: a light checker for readability, darker where you can hide.
+  const grassModel = modelMesh(look.tile);
+  const pathModel = modelMesh(look.path);
+  const ownTileMat = grassModel ? null : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+  const tileY = grassModel ? TILE_TOP : TILE_TOP - 0.08; // the model's top face is its origin
+  const tint = grassModel ? look.tints : look.flat;
+  const onPath = (ch: string) => ch === 'E' && !!pathModel;
+  const cells: { cell: RC; ch: string }[] = [];
+  for (let r = 0; r < L.rows; r++) for (let c = 0; c < L.cols; c++) cells.push({ cell: [r, c], ch: L.map[r]?.[c] ?? '.' });
+  const nPath = cells.filter((t) => onPath(t.ch)).length;
+  const tiles = new THREE.InstancedMesh(
+    grassModel?.geometry ?? rbox(0.94, 0.16, 0.94, 0.04),
+    grassModel?.material ?? ownTileMat ?? undefined,
+    Math.max(1, cells.length - nPath)
+  );
+  const pathTiles = pathModel && nPath ? new THREE.InstancedMesh(pathModel.geometry, pathModel.material, nPath) : null;
+  const tileMeshes = pathTiles ? [tiles, pathTiles] : [tiles];
+  const slots: { mesh: THREE.InstancedMesh; idx: number; cell: RC; turn: THREE.Quaternion }[] = [];
   const m4 = new THREE.Matrix4();
-  const colA = new THREE.Color(0x4f9a52);
-  const colB = new THREE.Color(0x46904a);
-  const colTall = new THREE.Color(0x2c6a33); // hiding spots read darker at a glance
-  const colFence = new THREE.Color(0x3a4a3a);
-  const colExit = new THREE.Color(0x6a7d5c);
-  let i = 0;
-  const tileCells: RC[] = [];
-  for (let r = 0; r < L.rows; r++) {
-    for (let c = 0; c < L.cols; c++) {
-      const ch = L.map[r]?.[c] ?? '.';
-      tileCells.push([r, c]);
-      m4.makeTranslation(c - ox, TILE_TOP - 0.08, r - oz);
-      tiles.setMatrixAt(i, m4);
-      tiles.setColorAt(i, ch === '#' ? colFence : ch === 'E' ? colExit : ch === 'T' ? colTall : (r + c) % 2 ? colA : colB);
-      i++;
-    }
+  const one = new THREE.Vector3(1, 1, 1);
+  const tileCol = new THREE.Color();
+  let nextGrass = 0;
+  let nextPath = 0;
+  for (const { cell, ch } of cells) {
+    const [r, c] = cell;
+    const path = onPath(ch);
+    const mesh = path && pathTiles ? pathTiles : tiles;
+    const idx = path ? nextPath++ : nextGrass++;
+    // Turn each block a random quarter (the path only end-for-end) so the painted grass doesn't repeat.
+    const quarter = path ? Math.floor(rnd() * 2) * 2 : Math.floor(rnd() * 4);
+    const turn = new THREE.Quaternion().setFromAxisAngle(UP, (quarter * Math.PI) / 2);
+    slots.push({ mesh, idx, cell, turn });
+    mesh.setMatrixAt(idx, m4.compose(new THREE.Vector3(c - ox, tileY, r - oz), turn, one));
+    mesh.setColorAt(idx, tileCol.setHex(ch === '#' ? tint.fence : ch === 'E' ? tint.exit : ch === 'T' ? tint.tall : (r + c) % 2 ? tint.a : tint.b));
   }
-  group.add(tiles);
+  for (const t of tileMeshes) {
+    t.receiveShadow = true;
+    group.add(t);
+  }
 
   // Props
   const pens: THREE.Group[] = [];
@@ -134,40 +160,42 @@ export function buildBoard(L: Level): Board {
     }
   }
 
-  // Tall grass: instanced blades, several per tile
-  const BLADES = 24;
-  const bladeGeo = new THREE.ConeGeometry(0.045, 0.42, 4);
-  bladeGeo.translate(0, 0.21, 0);
-  const blades = new THREE.InstancedMesh(
-    bladeGeo,
-    new THREE.MeshStandardMaterial({ color: 0x4fae58, roughness: 0.8 }),
-    Math.max(1, grassPositions.length * BLADES)
-  );
+  // Hiding spots: hand-made clumps (art/tallgrass, art/sagebrush), two per tile turned against each other,
+  // else cone blades.
+  const clump = modelMesh(look.tall);
+  const BLADES = clump ? 2 : 24;
+  const bladeGeo = clump?.geometry ?? new THREE.ConeGeometry(0.045, 0.42, 4).translate(0, 0.21, 0);
+  const ownBladeMat = clump ? null : new THREE.MeshStandardMaterial({ color: 0x4fae58, roughness: 0.8 });
+  const blades = new THREE.InstancedMesh(bladeGeo, clump?.material ?? ownBladeMat ?? undefined, Math.max(1, grassPositions.length * BLADES));
   blades.count = grassPositions.length * BLADES;
   blades.castShadow = true;
   const q = new THREE.Quaternion();
   const e = new THREE.Euler();
   const s = new THREE.Vector3();
   let bi = 0;
-  let seed = L.id.length * 9301;
-  const rnd = () => {
-    seed = (seed * 9301 + 49297) % 233280;
-    return seed / 233280;
-  };
   const bladeCol = new THREE.Color();
   const bladeBase: { m: THREE.Matrix4; delay: number }[] = [];
   for (const [gi, at] of grassPositions.entries()) {
+    const spin = rnd() * Math.PI * 2;
     for (let k = 0; k < BLADES; k++) {
-      const px = at.x + (rnd() - 0.5) * 0.8;
-      const pz = at.z + (rnd() - 0.5) * 0.8;
-      e.set((rnd() - 0.5) * 0.5, rnd() * Math.PI, (rnd() - 0.5) * 0.5);
-      q.setFromEuler(e);
-      const h = 0.9 + rnd() * 0.7;
-      s.set(1, h, 1);
-      m4.compose(new THREE.Vector3(px, at.y, pz), q, s);
+      if (clump) {
+        const px = at.x + (rnd() - 0.5) * 0.12;
+        const pz = at.z + (rnd() - 0.5) * 0.12;
+        e.set(0, spin + k * 0.8, 0);
+        const w = k ? 0.8 : 1;
+        s.set(w, (0.85 + rnd() * 0.3) * (k ? 0.85 : 1), w);
+        m4.compose(new THREE.Vector3(px, at.y, pz), q.setFromEuler(e), s);
+        bladeCol.setHSL(0.25 + rnd() * 0.08, 0.35, 0.8 + rnd() * 0.12);
+      } else {
+        const px = at.x + (rnd() - 0.5) * 0.8;
+        const pz = at.z + (rnd() - 0.5) * 0.8;
+        e.set((rnd() - 0.5) * 0.5, rnd() * Math.PI, (rnd() - 0.5) * 0.5);
+        s.set(1, 0.9 + rnd() * 0.7, 1);
+        m4.compose(new THREE.Vector3(px, at.y, pz), q.setFromEuler(e), s);
+        bladeCol.setHSL(look.bladeHue + rnd() * 0.06, look.bladeSat, 0.42 + rnd() * 0.16);
+      }
       blades.setMatrixAt(bi, m4);
       bladeBase.push({ m: m4.clone(), delay: introDelay(grassCells[gi] ?? [0, 0]) + INTRO_PROP_DELAY + rnd() * 120 });
-      bladeCol.setHSL(0.27 + rnd() * 0.06, 0.55, 0.42 + rnd() * 0.16);
       blades.setColorAt(bi, bladeCol);
       bi++;
     }
@@ -287,20 +315,16 @@ export function buildBoard(L: Level): Board {
   const tmpP = new THREE.Vector3();
   const tmpQ = new THREE.Quaternion();
   const tmpS = new THREE.Vector3();
-  const lastDelay = Math.max(...tileCells.map(introDelay), 0) + INTRO_PROP_DELAY + 200;
+  const lastDelay = Math.max(...slots.map((t) => introDelay(t.cell)), 0) + INTRO_PROP_DELAY + 200;
   const applyIntro = (t: number) => {
-    tileCells.forEach((cell, idx) => {
+    for (const { mesh, idx, cell, turn } of slots) {
       const k = clamp01((t - introDelay(cell)) / INTRO_TILE_MS);
       const e = easeOutBack(k);
       const sc = Math.max(0.001, 0.4 + 0.6 * e);
-      tmpM.compose(
-        tmpP.set(cell[1] - ox, TILE_TOP - 0.08 - (1 - e) * 0.9, cell[0] - oz),
-        tmpQ.identity(),
-        tmpS.set(sc, k <= 0 ? 0.001 : 1, sc)
-      );
-      tiles.setMatrixAt(idx, tmpM);
-    });
-    tiles.instanceMatrix.needsUpdate = true;
+      tmpM.compose(tmpP.set(cell[1] - ox, tileY - (1 - e) * 0.9, cell[0] - oz), turn, tmpS.set(sc, k <= 0 ? 0.001 : 1, sc));
+      mesh.setMatrixAt(idx, tmpM);
+    }
+    for (const m of tileMeshes) m.instanceMatrix.needsUpdate = true;
     for (const p of props) {
       const k = clamp01((t - p.delay - INTRO_PROP_DELAY) / 380);
       p.obj.scale.setScalar(Math.max(0.001, easeOutBack(k)));
@@ -359,7 +383,9 @@ export function buildBoard(L: Level): Board {
     lightGeo.dispose();
     ringGeo.dispose();
     bladeGeo.dispose();
-    tileMat.dispose();
+    for (const m of tileMeshes) m.geometry.dispose(); // per-board copies; model materials stay shared
+    ownTileMat?.dispose();
+    ownBladeMat?.dispose();
   };
 
   return {

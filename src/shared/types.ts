@@ -6,6 +6,9 @@ export type RC = [number, number]; // [row, col]
 
 export type GuardKind = 'farmer' | 'dog';
 
+/** Where a night takes place. Only changes the look (ground, scenery, sky), never the rules. */
+export type Place = 'farm' | 'desert';
+
 /** Nightly twist (see MOO-VE-QUIETLY.md §4 "Twists"). */
 export type Twist = 'none' | 'sleeper' | 'flicker' | 'sneeze' | 'scarecrow' | 'goat';
 

@@ -2,6 +2,32 @@
 // Every model faces +Z and stands on y = 0. One tile = 1 unit.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { hasModel, modelCopy, type ModelName, type Recolor } from './assets';
+
+/** The hand-made Blockbench model wrapped in a group, or null while it doesn't exist (then the code-built one is used). */
+function fromFile(name: ModelName, recolor?: Recolor): THREE.Group | null {
+  const made = modelCopy(name, recolor);
+  if (!made) return null;
+  const g = new THREE.Group();
+  g.add(made);
+  return g;
+}
+
+// The cow model is painted in Bessie's colours; these exact pixels get swapped for each friend.
+const COW_KEY = { body: 0xf4f1ea, shade: 0xe2dccf, spot: 0x1d1d1f, snout: 0xf2a7b4, snoutShade: 0xe08f9e };
+const darker = (c: number, k = 0.9) =>
+  (Math.round(((c >> 16) & 255) * k) << 16) | (Math.round(((c >> 8) & 255) * k) << 8) | Math.round((c & 255) * k);
+function cowRecolor(look: CowLook): Recolor {
+  const swaps: [number, number][] = [
+    [COW_KEY.body, look.body],
+    [COW_KEY.shade, darker(look.body, 0.92)],
+    [COW_KEY.spot, look.spots ?? look.body],
+    [COW_KEY.snout, look.snout],
+    [COW_KEY.snoutShade, darker(look.snout)],
+  ];
+  const changed = swaps.filter(([a, b]) => a !== b);
+  return { key: changed.map(([a, b]) => `${a}>${b}`).join(','), swaps: changed };
+}
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();
 export function mat(color: number, opts: { emissive?: number; rough?: number } = {}): THREE.MeshStandardMaterial {
@@ -63,6 +89,14 @@ export function lookFor(name: string, i: number): CowLook {
 
 /** Returns a group whose child named "rig" can be bobbed/rotated for animation. */
 export function makeCow(look: CowLook): THREE.Group {
+  const made = fromFile('cow', cowRecolor(look));
+  if (made) {
+    const bell = made.getObjectByName('bell');
+    if (bell) bell.visible = !!look.bell;
+    const brows = made.getObjectByName('brows');
+    if (brows) brows.visible = !!look.angry;
+    return made;
+  }
   const root = new THREE.Group();
   const rig = new THREE.Group();
   rig.name = 'rig';
@@ -134,6 +168,8 @@ export function makeCow(look: CowLook): THREE.Group {
 }
 
 export function makeFarmer(): THREE.Group {
+  const made = fromFile('farmer');
+  if (made) return made;
   const root = new THREE.Group();
   const rig = new THREE.Group();
   rig.name = 'rig';
@@ -178,6 +214,8 @@ export function makeFarmer(): THREE.Group {
 }
 
 export function makeDog(): THREE.Group {
+  const made = fromFile('dog');
+  if (made) return made;
   const root = new THREE.Group();
   const rig = new THREE.Group();
   rig.name = 'rig';
@@ -219,6 +257,11 @@ export function makeDog(): THREE.Group {
 }
 
 export function makeHay(): THREE.Group {
+  const made = fromFile('hay');
+  if (made) {
+    made.rotation.y = (Math.random() - 0.5) * 0.3;
+    return made;
+  }
   const g = new THREE.Group();
   const hay = mat(0xe0b94f);
   const band = mat(0xb88d2c);
@@ -236,6 +279,8 @@ export function makeHay(): THREE.Group {
 }
 
 export function makeFence(): THREE.Group {
+  const made = fromFile('fence');
+  if (made) return made;
   const g = new THREE.Group();
   const wood = mat(0x7a5232);
   for (const x of [-0.42, 0, 0.42]) g.add(mesh(rbox(0.08, 0.5, 0.08, 0.02), wood, x, 0.25, 0));
@@ -245,6 +290,8 @@ export function makeFence(): THREE.Group {
 
 /** Four-sided little pen. Named child "rails" drops into the ground when the friend is freed. */
 export function makePen(): THREE.Group {
+  const made = fromFile('pen');
+  if (made) return made;
   const g = new THREE.Group();
   const rails = new THREE.Group();
   rails.name = 'rails';
@@ -269,11 +316,14 @@ export function makePen(): THREE.Group {
 }
 
 export function makeGate(): THREE.Group {
-  const g = new THREE.Group();
-  const wood = mat(0x6b4a2e);
-  g.add(mesh(rbox(0.09, 0.95, 0.09, 0.02), wood, -0.45, 0.47, -0.3));
-  g.add(mesh(rbox(0.09, 0.95, 0.09, 0.02), wood, 0.45, 0.47, -0.3));
-  g.add(mesh(rbox(1.05, 0.09, 0.1, 0.02), wood, 0, 0.92, -0.3));
+  const made = fromFile('gate');
+  const g = made ?? new THREE.Group();
+  if (!made) {
+    const wood = mat(0x6b4a2e);
+    g.add(mesh(rbox(0.09, 0.95, 0.09, 0.02), wood, -0.45, 0.47, -0.3));
+    g.add(mesh(rbox(0.09, 0.95, 0.09, 0.02), wood, 0.45, 0.47, -0.3));
+    g.add(mesh(rbox(1.05, 0.09, 0.1, 0.02), wood, 0, 0.92, -0.3));
+  }
   const ring = new THREE.Mesh(
     cached('exitring', () => new THREE.RingGeometry(0.26, 0.34, 32)),
     new THREE.MeshBasicMaterial({ color: 0xfff6d8, transparent: true, opacity: 0.85 })
@@ -286,6 +336,11 @@ export function makeGate(): THREE.Group {
 }
 
 export function makeTree(scale = 1): THREE.Group {
+  const made = fromFile('tree');
+  if (made) {
+    made.scale.setScalar(scale * 1.15);
+    return made;
+  }
   const g = new THREE.Group();
   g.add(mesh(cyl(0.08, 0.1, 0.4, 6), mat(0x4a3324), 0, 0.2, 0));
   const leaf = mat(0x1f4d3a);
@@ -297,6 +352,8 @@ export function makeTree(scale = 1): THREE.Group {
 }
 
 export function makeBarn(): THREE.Group {
+  const made = fromFile('barn');
+  if (made) return made;
   const g = new THREE.Group();
   const red = mat(0x7d2027);
   g.add(mesh(rbox(2.4, 1.6, 2, 0.04), red, 0, 0.8, 0));
@@ -326,6 +383,8 @@ export function makeBarn(): THREE.Group {
 
 /** Scarecrow (scarecrow twist): a pushable post with a straw hat. Blocks lantern light. */
 export function makeScarecrow(): THREE.Group {
+  const made = fromFile('scarecrow');
+  if (made) return made;
   const root = new THREE.Group();
   const rig = new THREE.Group();
   rig.name = 'rig';
@@ -359,6 +418,8 @@ export function makeScarecrow(): THREE.Group {
  * Named parts: 'head' (chews), 'jaw'.
  */
 export function makeGoat(): THREE.Group {
+  const made = fromFile('goat');
+  if (made) return made;
   const root = new THREE.Group();
   const rig = new THREE.Group();
   rig.name = 'rig';
@@ -420,17 +481,26 @@ export function makeGoatHay(): THREE.Group {
   bale.name = 'bale';
   bale.rotation.y = 0.08;
   rig.add(bale);
+  const madeHorns = modelCopy('goathorns'); // holds a group named 'horns', made to sit on the hand-made bale
+  if (madeHorns && hasModel('hay')) {
+    madeHorns.rotation.y = bale.rotation.y;
+    rig.add(madeHorns);
+    return root;
+  }
+  // Sit the horns and ear on whichever bale is in use (hand-made or code-built).
+  const box = new THREE.Box3().setFromObject(bale);
+  const top = box.max.y;
   const horns = new THREE.Group();
   horns.name = 'horns';
   const horn = mat(0x5a4a36, { rough: 0.6 });
   for (const s of [-1, 1]) {
-    const h = mesh(cone(0.045, 0.24, 6), horn, s * 0.09, 0.74, 0.02);
+    const h = mesh(cone(0.045, 0.24, 6), horn, s * 0.09, top + 0.06, 0.02);
     h.rotation.x = -0.55;
     h.rotation.z = s * -0.25;
     horns.add(h);
   }
   // ...and one ear flopping out of the side.
-  const ear = mesh(rbox(0.12, 0.04, 0.06, 0.015), mat(0xe9e3d3), 0.38, 0.5, 0.1);
+  const ear = mesh(rbox(0.12, 0.04, 0.06, 0.015), mat(0xe9e3d3), box.max.x - 0.03, top * 0.7, 0.1);
   ear.rotation.z = -0.5;
   horns.add(ear);
   rig.add(horns);

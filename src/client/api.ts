@@ -50,6 +50,9 @@ export async function fetchInit(): Promise<{ data: InitResponse; offline: boolea
   // ?night=goat previews the Goat night prototype.
   const goat = ['goat-1', 'goat-2', 'goat-3'].map(levelById).filter((l): l is LevelDef => !!l);
   if (param === 'goat' && goat.length === 3) plan.levels = goat;
+  // ?place=desert previews a place on any night.
+  const place = new URLSearchParams(window.location.search).get('place');
+  if (place === 'farm' || place === 'desert') plan.place = place;
   return {
     offline: true,
     data: {
@@ -58,6 +61,7 @@ export async function fetchInit(): Promise<{ data: InitResponse; offline: boolea
       day,
       msUntilNextDay: msUntilNextDay(now),
       excuse: plan.excuse,
+      place: plan.place,
       levels: plan.levels,
       progress: plan.levels.map(() => null),
       streak: { current: 0, best: 0, lastDay: 0 },

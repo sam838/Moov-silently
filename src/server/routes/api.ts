@@ -68,6 +68,7 @@ api.get('/init', async (c) => {
       day,
       msUntilNextDay: msUntilNextDay(now),
       excuse: plan.excuse,
+      place: plan.place,
       levels: plan.levels,
       progress,
       streak,

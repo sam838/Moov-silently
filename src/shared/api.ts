@@ -1,4 +1,4 @@
-import type { Dir, LevelDef } from './types';
+import type { Dir, LevelDef, Place } from './types';
 
 /** Best result per stage: fewest moves (for ribbons) and fastest time (for the leaderboard), kept separately. */
 export type StageProgress = { moves: number; stars: number; timeMs: number | null };
@@ -13,6 +13,8 @@ export type InitResponse = {
   day: number;
   msUntilNextDay: number;
   excuse: string;
+  /** Where tonight happens (looks only). */
+  place: Place;
   levels: LevelDef[];
   /** Best result per stage index (0..2) the player already has today, or null. */
   progress: (StageProgress | null)[];

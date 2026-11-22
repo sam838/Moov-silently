@@ -1,6 +1,6 @@
 // Daily content: day number from the UTC date, which 3 farms are played on which day, flavor text.
 import { POOL, SCHEDULE } from './levels/index';
-import type { LevelDef } from './types';
+import type { LevelDef, Place } from './types';
 
 /** Day 1 = this UTC date. Everyone worldwide gets the same farm on the same UTC day. */
 export const LAUNCH_DATE_UTC = Date.UTC(2026, 10, 12); // Nov 12 2026 (months are 0-based)
@@ -29,7 +29,14 @@ const EXCUSES = [
   'a leather jacket sale',
 ];
 
-export type DayPlan = { day: number; levels: LevelDef[]; excuse: string };
+// Where each night happens: mostly the farm, every third night the desert ranch.
+const PLACES: readonly Place[] = ['farm', 'farm', 'desert'];
+
+export function placeForDay(day: number): Place {
+  return PLACES[(((day - 1) % PLACES.length) + PLACES.length) % PLACES.length] ?? 'farm';
+}
+
+export type DayPlan = { day: number; levels: LevelDef[]; excuse: string; place: Place };
 
 export function planForDay(day: number): DayPlan {
   const n = SCHEDULE.length;
@@ -40,5 +47,5 @@ export function planForDay(day: number): DayPlan {
     return l;
   });
   const excuse = EXCUSES[(((day - 1) % EXCUSES.length) + EXCUSES.length) % EXCUSES.length] ?? EXCUSES[0]!;
-  return { day, levels, excuse };
+  return { day, levels, excuse, place: placeForDay(day) };
 }

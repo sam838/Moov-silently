@@ -6,8 +6,10 @@ import { makeLevel } from '../shared/logic';
 import type { Caught, Dir, LevelDef, Twist } from '../shared/types';
 import { formatTime } from '../shared/time';
 import { fetchInit, fetchLeaderboard, postShare, postStageComplete, postStageStart } from './api';
+import { loadModels } from './actors/assets';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import { Stage, type TurnInfo } from './play';
+import { PLACE_NAMES } from './scene/places';
 import { createWorld } from './scene/world';
 import { createBubbles } from './ui/bubbles';
 
@@ -228,7 +230,7 @@ function showBackdrop(stageIndex: number, intro: boolean) {
         def,
         { onTurn: () => undefined, onCaught: () => undefined, onWin: () => undefined, onChange: () => undefined },
         init.excuse,
-        { demo: true, intro }
+        { demo: true, intro, place: init.place }
       )
     : null;
   world.setDrift(true);
@@ -261,7 +263,7 @@ function showStart() {
   menu.innerHTML = `
     <header class="menu-title">
       <h1 class="logo" aria-label="Moo-ve Quietly"><span>Moo-ve</span><span>Quietly</span></h1>
-      <p class="night">Night ${init.day}, ${esc(dateLabel())}</p>
+      <p class="night">Night ${init.day}, ${esc(dateLabel())}${init.place === 'farm' ? '' : `, ${esc(PLACE_NAMES[init.place])}`}</p>
     </header>
     <section class="menu-panel" aria-label="Tonight's farm">
       <p class="mission">Rescue your friends ${esc(listNames(friends))} without being seen.</p>
@@ -322,7 +324,8 @@ function startStage(i: number) {
         if (!offline) void postStageStart(init.day, i);
       },
     },
-    init.excuse
+    init.excuse,
+    { place: init.place }
   );
   updateHud();
   updateSafeArea();
@@ -703,7 +706,7 @@ renderMute();
 
 // ---------- boot ----------
 async function boot() {
-  const r = await fetchInit();
+  const [r] = await Promise.all([fetchInit(), loadModels()]);
   init = r.data;
   offline = r.offline;
   bootAt = Date.now();
