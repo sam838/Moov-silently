@@ -17,10 +17,11 @@ import {
   farmLevel,
   type FarmDraft,
 } from '../shared/farms';
-import type { GuardDef, GuardKind, MoveDir, Place, RC } from '../shared/types';
+import { isPlace, PLACES, type GuardDef, type GuardKind, type MoveDir, type Place, type RC } from '../shared/types';
 import { sfx } from './audio';
 import { Stage } from './play';
 import { TILE_TOP } from './scene/board';
+import { PLACE_LABELS } from './scene/places';
 import type { World } from './scene/world';
 import type { Bubbles } from './ui/bubbles';
 
@@ -303,8 +304,9 @@ export class Editor {
 
   /** Guard walks as dotted trails (the guard being drawn is brighter, his end tile ringed). */
   private drawMarkers() {
-    for (const m of this.markers.children) if (m instanceof THREE.Mesh) m.geometry.dispose();
+    for (const m of this.markers.children) if (m instanceof THREE.Mesh || m instanceof THREE.LineSegments) m.geometry.dispose();
     this.markers.clear();
+    this.markers.add(gridLines());
     this.farm.guards.forEach((g, gi) => {
       const col = g.kind === 'farmer' ? 0xffb347 : 0x9fd3ff;
       const active = gi === this.current;
@@ -354,11 +356,8 @@ export class Editor {
         <button class="icon-btn" id="ed-back" aria-label="Back to the menu">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
-        <div class="ed-title"><b>Build a farm</b><span>Paint the board, then test it</span></div>
-        <div class="ed-place" role="radiogroup" aria-label="Place">
-          <button role="radio" data-place="farm">Farm</button>
-          <button role="radio" data-place="desert">Desert</button>
-        </div>
+        <div class="ed-title"><b>Build a farm</b><span>Paint the field, then test it</span></div>
+        <button class="ed-place" id="ed-place" aria-label="Place: tap to change"></button>
       </header>
       <section class="ed-tray">
         <p class="ed-help" id="ed-help" role="status"></p>
@@ -377,18 +376,16 @@ export class Editor {
         }
       });
     }
-    for (const b of this.root.querySelectorAll<HTMLButtonElement>('[data-place]')) {
-      b.addEventListener('click', () => {
-        const place: Place = b.dataset.place === 'desert' ? 'desert' : 'farm';
-        if (place === this.farm.place) return;
-        sfx.tap();
-        this.farm.place = place;
-        saveDraft(this.farm);
-        this.dirty = true;
-        this.rebuild();
-        this.renderStatus();
-      });
-    }
+    // One button cycles through the places (four buttons don't fit on a phone).
+    this.root.querySelector('#ed-place')?.addEventListener('click', () => {
+      sfx.tap();
+      const next: Place = PLACES[(PLACES.indexOf(this.farm.place) + 1) % PLACES.length] ?? 'farm';
+      this.farm.place = next;
+      saveDraft(this.farm);
+      this.dirty = true;
+      this.rebuild();
+      this.renderStatus();
+    });
     this.root.querySelector('#ed-back')?.addEventListener('click', () => {
       sfx.tap();
       this.events.onExit();
@@ -435,10 +432,26 @@ export class Editor {
       test.classList.toggle('blocked', !check.ok);
       test.title = check.ok ? '' : check.problem;
     }
-    for (const b of this.root.querySelectorAll<HTMLButtonElement>('[data-place]')) {
-      b.setAttribute('aria-checked', String(b.dataset.place === this.farm.place));
+    const placeBtn = this.root.querySelector<HTMLButtonElement>('#ed-place');
+    if (placeBtn) {
+      placeBtn.innerHTML = `<span>${PLACE_LABELS[this.farm.place]}</span><b aria-hidden="true">›</b>`;
+      placeBtn.setAttribute('aria-label', `Place: ${PLACE_LABELS[this.farm.place]}. Tap to change.`);
     }
   }
+}
+
+/** A faint chalk grid over the field while building (there's no board to show the squares). */
+const GRID_MAT = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false });
+function gridLines(): THREE.LineSegments {
+  const pts: number[] = [];
+  const y = TILE_TOP + 0.015;
+  for (let c = 0; c <= FARM_COLS; c++) pts.push(c - ox - 0.5, y, -oz - 0.5, c - ox - 0.5, y, FARM_ROWS - oz - 0.5);
+  for (let r = 0; r <= FARM_ROWS; r++) pts.push(-ox - 0.5, y, r - oz - 0.5, FARM_COLS - ox - 0.5, y, r - oz - 0.5);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const lines = new THREE.LineSegments(geo, GRID_MAT);
+  lines.renderOrder = 4;
+  return lines;
 }
 
 function saveDraft(farm: FarmDraft) {
@@ -463,7 +476,7 @@ function loadDraft(): FarmDraft {
     const d: unknown = JSON.parse(raw);
     if (typeof d !== 'object' || d === null || !('map' in d) || !('guards' in d) || !('name' in d)) return fresh;
     const { map, guards, name } = d;
-    const place = 'place' in d && d.place === 'desert' ? 'desert' : 'farm';
+    const place: Place = 'place' in d && isPlace(d.place) ? d.place : 'farm';
     if (!Array.isArray(map) || map.length !== FARM_ROWS) return fresh;
     const rows = map.filter((r): r is string => typeof r === 'string' && r.length === FARM_COLS && /^[.TH#PSE]+$/.test(r));
     if (rows.length !== FARM_ROWS) return fresh;

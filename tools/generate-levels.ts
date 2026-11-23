@@ -5,6 +5,8 @@
 // Nightly twist by weekday (UTC): Mon sleeping dog, Tue flickering lantern, Wed sneezy friend,
 // Thu scarecrow, Fri one of those four, Sat/Sun classic.
 // Each night teaches its twist on stage 1, tests it on stage 2, combines it with hiding on stage 3.
+// Sundays end on a Big Farm: stage 3 is a 12 x 9 field with three guards (generated with its own
+// random stream, so every other level stays exactly the same).
 //
 // Usage: npx tsx tools/generate-levels.ts [--days 40] [--seed 7] [--tries 4000]
 // Output: src/shared/levels/generated.json (levels) + src/shared/levels/schedule.json (night -> ids)
@@ -27,6 +29,9 @@ const TRIES = arg('tries', 4000);
 
 const ROWS = 9;
 const COLS = 7;
+type Dims = { rows: number; cols: number };
+const NORMAL: Dims = { rows: ROWS, cols: COLS };
+const BIG: Dims = { rows: 12, cols: 9 };
 
 function mulberry32(a: number) {
   return () => {
@@ -80,6 +85,17 @@ const SPECS: Record<Tier, Spec> = {
   },
 };
 
+/** Sunday's stage 3: twice the field, three guards, the whole herd has to hide along the way. */
+const BIG_SPEC: Spec = {
+  friends: 2,
+  guards: 3,
+  par: [24, 40],
+  minGuardCost: 5,
+  maxRoutes: 2000,
+  accept: (s) => s.lineCover >= 1 && s.grassCover >= 2,
+  score: (s) => s.lineCover * 3 + s.grassCover + s.guardCost - Math.log2(1 + s.optimalRoutes),
+};
+
 const FRIENDS = [
   'Daisy', 'Clover', 'Rosie', 'Mabel', 'Buttercup', 'Peaches', 'Hazel', 'Penny', 'Lulu', 'Marigold',
   'Bluebell', 'Nutmeg', 'Pickles', 'Biscuit', 'Toffee', 'Dolly', 'Maple', 'Olive', 'Pearl', 'Ginger',
@@ -118,15 +134,19 @@ function twistForNight(night: number, rnd: () => number): Twist {
 function generateMap(
   rnd: () => number,
   spec: Spec,
-  twist: Twist
+  twist: Twist,
+  dims: Dims = NORMAL
 ): { map: string[]; guards: GuardDef[]; extra: Partial<LevelDef> } | null {
+  const ROWS = dims.rows;
+  const COLS = dims.cols;
+  const big = ROWS > NORMAL.rows;
   const g: string[][] = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'));
   const pickInt = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
   const exitC = pickInt(1, COLS - 2);
   for (let c = 0; c < COLS; c++) g[0]![c] = c === exitC ? 'E' : rnd() < 0.4 ? 'H' : '#';
   const startC = pickInt(1, COLS - 2);
   g[ROWS - 1]![startC] = 'S';
-  const patches = pickInt(3, 5);
+  const patches = pickInt(3, 5) + (big ? pickInt(2, 3) : 0);
   for (let p = 0; p < patches; p++) {
     let r = pickInt(1, ROWS - 2);
     let c = pickInt(0, COLS - 1);
@@ -137,7 +157,7 @@ function generateMap(
       else r = Math.min(ROWS - 2, Math.max(1, r + (rnd() < 0.5 ? -1 : 1)));
     }
   }
-  const hay = pickInt(2, 5);
+  const hay = pickInt(2, 5) + (big ? pickInt(1, 3) : 0);
   for (let h = 0; h < hay; h++) {
     const r = pickInt(2, ROWS - 2);
     const c = pickInt(0, COLS - 1);
@@ -145,7 +165,7 @@ function generateMap(
   }
   for (let f = 0; f < spec.friends; f++) {
     for (let t = 0; t < 30; t++) {
-      const r = pickInt(1, 5);
+      const r = pickInt(1, ROWS - 4);
       const c = pickInt(0, COLS - 1);
       if (g[r]![c] !== '.' && g[r]![c] !== 'T') continue;
       if (r === 1 && Math.abs(c - exitC) <= 1) continue;
@@ -173,7 +193,7 @@ function generateMap(
   for (let k = 0; k < spec.guards; k++) {
     for (let t = 0; t < 40; t++) {
       const horizontal = rnd() < 0.6;
-      const len = pickInt(3, horizontal ? COLS : 5);
+      const len = pickInt(3, horizontal ? COLS : Math.min(ROWS - 4, 7));
       const r0 = pickInt(1, ROWS - 2);
       const c0 = pickInt(0, COLS - 1);
       const path: RC[] = [];
@@ -280,15 +300,15 @@ function twistImpact(def: LevelDef, L: Level, stats: Pick<LevelStats, 'par' | 'r
 
 type Candidate = { def: LevelDef; stats: LevelStats; score: number; impact: number };
 
-function generateTier(tier: Tier, twist: Twist, want: number, rnd: () => number): Candidate[] {
-  const spec = SPECS[tier];
+function generateTier(tier: Tier, twist: Twist, want: number, rnd: () => number, dims: Dims = NORMAL, specIn?: Spec): Candidate[] {
+  const spec = specIn ?? SPECS[tier];
   const out: Candidate[] = [];
   const seenMaps = new Set<string>();
   let tries = 0;
   const budget = TRIES * Math.max(1, want) * (twist === 'none' ? 1 : 3);
   while (out.length < want * 2 && tries < budget) {
     tries++;
-    const gen = generateMap(rnd, spec, twist);
+    const gen = generateMap(rnd, spec, twist, dims);
     if (!gen) continue;
     const key = gen.map.join('/') + JSON.stringify(gen.guards);
     if (seenMaps.has(key)) continue;
@@ -324,7 +344,7 @@ function generateTier(tier: Tier, twist: Twist, want: number, rnd: () => number)
       if (tier === 3 && stats.lineCover < 1 && stats.grassCover < 2) continue;
     }
     out.push({ def, stats, impact, score: spec.score(stats) + impact * 2 });
-    process.stdout.write(`\r  ${twist.padEnd(9)} tier ${tier}: ${out.length}/${want * 2} kept after ${tries} tries   `);
+    process.stdout.write(`\r  ${specIn ? 'big' : twist.padEnd(9)} tier ${tier}: ${out.length}/${want * 2} kept after ${tries} tries   `);
   }
   process.stdout.write('\n');
   return out.sort((a, b) => b.score - a.score).slice(0, want);
@@ -350,6 +370,11 @@ for (const tw of new Set(twists)) {
   }
 }
 
+// Sunday Big Farms, from their own random stream (so adding them changes nothing else).
+const isSunday = (night: number) => new Date(LAUNCH_DATE_UTC + (night - 1) * DAY_MS).getUTCDay() === 0;
+const sundays = nights.filter(isSunday).length;
+const bigPool = generateTier(3, 'none', sundays, mulberry32(SEED + 1000), BIG, BIG_SPEC);
+
 const levels: LevelDef[] = [];
 const schedule: string[][] = [];
 let friendIdx = Math.floor(rnd() * FRIENDS.length);
@@ -368,7 +393,9 @@ nights.forEach((night, d) => {
   const tw = twists[d]!;
   const ids: string[] = [];
   for (const tier of [1, 2, 3] as const) {
-    const c = pools.get(`${tw}:${tier}`)?.shift() ?? pools.get(`none:${tier}`)?.shift();
+    const normal = pools.get(`${tw}:${tier}`)?.shift() ?? pools.get(`none:${tier}`)?.shift();
+    // Still take the normal candidate above, so the other nights' levels don't shift.
+    const c = tier === 3 && isSunday(night) ? (bigPool.shift() ?? normal) : normal;
     if (!c) {
       missing++;
       continue;

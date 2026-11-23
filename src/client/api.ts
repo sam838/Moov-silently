@@ -19,7 +19,7 @@ import { blankFarm, farmLevel } from '../shared/farms';
 import { levelById } from '../shared/levels';
 import { makeLevel } from '../shared/logic';
 import { solve } from '../shared/solver';
-import type { LevelDef } from '../shared/types';
+import { isPlace, type LevelDef } from '../shared/types';
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; message: string };
 
@@ -61,7 +61,7 @@ export async function fetchInit(): Promise<{ data: InitResponse; offline: boolea
   if (param === 'goat' && goat.length === 3) plan.levels = goat;
   // ?place=desert previews a place on any night.
   const place = new URLSearchParams(window.location.search).get('place');
-  if (place === 'farm' || place === 'desert') plan.place = place;
+  if (isPlace(place)) plan.place = place;
   return {
     offline: true,
     data: {

@@ -11,6 +11,7 @@
   </head>
   <body>
     <canvas id="scene"></canvas>
+    <div id="vignette" class="vignette" aria-hidden="true"></div>
     <div id="bubbles" class="bubble-layer" aria-live="polite"></div>
 
     <header id="hud" class="hud hidden">
@@ -33,6 +34,10 @@
         <path class="wave" d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" />
         <path class="x" d="M16 9l6 6M22 9l-6 6" />
       </svg>
+    </button>
+
+    <button id="btn-view" class="icon-btn view-btn hidden" aria-label="See the whole farm" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" /><path d="M9 4v14M15 6v14" /></svg>
     </button>
 
     <div id="hint" class="hint hidden" role="status"></div>

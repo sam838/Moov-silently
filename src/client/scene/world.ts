@@ -3,7 +3,19 @@ import * as THREE from 'three';
 import { modelCopy, modelMesh, type ModelName } from '../actors/assets';
 import type { Place } from '../../shared/types';
 import { makeBarn, makeTree } from '../actors/models';
-import { PLACE_LOOKS } from './places';
+import { WORLD_GROUND_Y, WORLD_LOOK } from '../look';
+import { DEFAULT_MOOD, PLACE_LOOKS } from './places';
+
+/** Height of the meadow around the board (the world look raises it to meet the field). */
+const GROUND_Y = WORLD_LOOK ? WORLD_GROUND_Y : -0.25;
+/** The ocean's surface: just under the tile tops, so lantern light and move rings sit on the water. */
+export const WATER_Y = 0.065;
+/** Top of the sand in the shallow lagoon (the field): deep enough that the swimmers' legs clear it. */
+const SEABED_Y = -0.62;
+/** Where scenery stands at the current place (the ground, or the water surface). */
+let baseY = GROUND_Y;
+/** World look, wide screens: how many rows the follow camera shows around Bessie. */
+const FOLLOW_ROWS = 6.4;
 
 export type FrameFn = (dt: number, time: number) => void;
 
@@ -30,6 +42,12 @@ export type World = {
   endIntro: () => void;
   /** Screen shake: add trauma 0..1 (shake = trauma², decays in real time). */
   addTrauma: (amount: number) => void;
+  /** World look: the camera follows this object on wide screens (null = frame the whole board). */
+  setFocus: (obj: THREE.Object3D | null) => void;
+  /** World look: show the whole farm instead of following (the "see everything" button). */
+  setOverview: (on: boolean) => void;
+  /** Is the camera cropping the board to follow Bessie right now (so the overview button is useful)? */
+  canFollow: () => boolean;
   /** A small photo of the scene around `focus` (the farmer's evidence when you're caught), or null. */
   snapshot: (focus: THREE.Object3D | null) => string | null;
 };
@@ -68,14 +86,41 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const groundMat = new THREE.MeshStandardMaterial({ color: 0x1d3b27, roughness: 0.85 });
   const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), groundMat);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.25;
+  ground.position.y = GROUND_Y;
   ground.receiveShadow = true;
   scene.add(ground);
+
+  // The ocean (only at sea): a faceted surface rolling gently. Waves stay small near the field so the
+  // light overlays on the tiles always sit above the water.
+  const waterGeo = new THREE.PlaneGeometry(90, 90, 64, 64).rotateX(-Math.PI / 2);
+  const waterPos = waterGeo.getAttribute('position');
+  const water = new THREE.Mesh(
+    waterGeo,
+    // Clear, pixel-textured water: you see the sand below it (bright in the shallows, dark in the deep).
+    new THREE.MeshStandardMaterial({
+      map: waterTexture(),
+      color: 0xffffff,
+      roughness: 0.25,
+      metalness: 0.1,
+      flatShading: true,
+      transparent: true,
+      opacity: 0.76,
+    })
+  );
+  water.position.y = WATER_Y;
+  water.receiveShadow = true;
+  water.visible = false;
+  scene.add(water);
+  const waveAt = (x: number, z: number, t: number) => {
+    // Rolling swell out at sea, nearly calm inside the field (so lantern light always sits on top).
+    const calm = Math.min(1, Math.max(0.18, (Math.hypot(x, z) - 4.5) / 9));
+    return (Math.sin(x * 0.5 + t * 0.9) * 0.09 + Math.cos(z * 0.55 - t * 0.7) * 0.09 + Math.sin((x + z) * 0.9 + t * 1.3) * 0.035) * calm;
+  };
 
   // Moon disc in the sky
   const moonDisc = new THREE.Mesh(
     new THREE.CircleGeometry(1.2, 32),
-    new THREE.MeshBasicMaterial({ map: moonTexture(), transparent: true, fog: false })
+    new THREE.MeshBasicMaterial({ map: moonTexture(), transparent: true, fog: false, toneMapped: false })
   );
   scene.add(moonDisc);
 
@@ -97,13 +142,43 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const flies = new THREE.Points(flyGeo, flyMat);
   scene.add(flies);
   const flyBase: THREE.Vector3[] = [];
+  /** Under water the motes are bubbles: they rise instead of drifting. */
+  let motesRise = false;
+
+  // Fog distances as multiples of the camera distance (per place: the Moon fades to black space sooner).
+  let fogK: [number, number] = [1.15, 2.6];
+
+  // A starfield on a dome high above (seen on wide screens and during the camera swoop), for space places.
+  const starGeo = new THREE.BufferGeometry();
+  {
+    const pts: number[] = [];
+    let sd = 99;
+    const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 700; i++) {
+      const a = r() * Math.PI * 2;
+      const el = 0.08 + r() * 1.3;
+      pts.push(Math.cos(a) * Math.cos(el) * 70, Math.sin(el) * 70, Math.sin(a) * Math.cos(el) * 70);
+    }
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  }
+  const stars = new THREE.Points(
+    starGeo,
+    new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 })
+  );
+  stars.visible = false;
+  scene.add(stars);
 
   const scenery = new THREE.Group();
   scene.add(scenery);
   let sceneryKey = '';
   let tufts: THREE.InstancedMesh | null = null;
+  /** At sea: the seabed, sand blocks stepping down from a shallow lagoon (the field) into the deep. */
+  let seabed: THREE.InstancedMesh | null = null;
   /** Windmill rotors (named "rotor" in the models), turned every frame. */
   const rotors: THREE.Object3D[] = [];
+  /** Moon: loose things float and turn. Sea: boats and buoys ride the waves, a shark fin circles. */
+  const floaters: { obj: THREE.Object3D; base: number; phase: number; how: 'float' | 'sway' }[] = [];
+  const fish: { obj: THREE.Object3D; radius: number; speed: number; phase: number; height: number }[] = [];
   const setScenery = (w: number, d: number, place: Place = 'farm') => {
     const k = `${w}x${d}@${place}`;
     if (k === sceneryKey) return;
@@ -111,13 +186,45 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     const look = PLACE_LOOKS[place];
     scene.background = new THREE.Color(look.sky);
     fog.color.setHex(look.sky);
-    groundMat.color.setHex(look.ground);
+    if (WORLD_LOOK) {
+      // The meadow wears the same painted grass (or sand) as the field, one tile per repeat.
+      groundMat.map = groundTexture(place);
+      groundMat.color.setHex(look.tints.a);
+    } else {
+      groundMat.map = null;
+      groundMat.color.setHex(look.ground);
+    }
+    groundMat.needsUpdate = true;
+    water.visible = !!look.water;
+    ground.visible = !look.water;
+    baseY = look.water ? WATER_Y : GROUND_Y;
     hemi.color.setHex(look.hemiSky);
     hemi.groundColor.setHex(look.hemiGround);
+    moon.color.setHex(look.keyLight);
+    const mood = look.mood ?? DEFAULT_MOOD;
+    moon.intensity = mood.key;
+    hemi.intensity = mood.fill;
+    // A low sun throws long, hard shadows across the dust.
+    if (mood.sun === 'low') moon.position.set(-8, 7, 2.5);
+    else moon.position.set(-5, 10, 4);
+    fogK = mood.fog;
+    stars.visible = mood.stars;
+    doFit();
+    moonDisc.visible = look.scene.sky !== 'none';
+    moonDisc.material.map = look.scene.sky === 'earth' ? earthTexture() : moonTexture();
+    moonDisc.material.needsUpdate = true;
+    moonDisc.scale.setScalar(look.scene.sky === 'earth' ? 1.6 : 1);
+    flyMat.color.setHex(look.scene.motes.color);
+    motesRise = look.scene.motes.rise;
     tufts?.geometry.dispose();
     tufts?.dispose();
     tufts = null;
+    seabed?.geometry.dispose();
+    seabed?.dispose();
+    seabed = null;
     rotors.length = 0;
+    floaters.length = 0;
+    fish.length = 0;
     scenery.clear();
     let seed = 7;
     const rnd = () => {
@@ -132,7 +239,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     // In front of the board, between it and the camera: only low things go there.
     const cameraSide = (x: number, z: number) => z > d / 2 + 0.3 && Math.abs(x) < w / 2 + 2;
     const add = (o: THREE.Object3D, x: number, z: number, r: number, turn: number, scale: number) => {
-      o.position.set(x, -0.25, z);
+      o.position.set(x, baseY, z);
       o.rotation.y = turn;
       o.scale.setScalar(scale);
       scenery.add(o);
@@ -140,84 +247,148 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const rotor = o.getObjectByName('rotor');
       if (rotor) rotors.push(rotor);
     };
+    const FLOAT_ON_MOON = new Set<string>(['cheese', 'rock']);
+    const BOB_AT_SEA = new Set<string>(['buoy', 'sailboat', 'rowboat']);
     const put = (name: ModelName, x: number, z: number, r: number, turn = rnd() * Math.PI * 2, scale = 1) => {
       const o = modelCopy(name);
-      if (o) add(o, x, z, r, turn, scale);
+      if (!o) return;
+      add(o, x, z, r, turn, scale);
+      if (place === 'moon' && FLOAT_ON_MOON.has(name)) floaters.push({ obj: o, base: GROUND_Y + 0.8 + rnd() * 2.2, phase: rnd() * 10, how: 'float' });
+      if (place === 'sea' && BOB_AT_SEA.has(name)) floaters.push({ obj: o, base: baseY, phase: rnd() * 10, how: 'sway' });
     };
 
-    // The home corner, behind the board on the left: the main building, something tall at its side
-    // and a water trough nearby (offsets in the building's own frame).
+    // The home corner, behind the board on the left: the main building and what stands around it
+    // (offsets in the building's own frame). All of it comes from the place's scene (places.ts).
+    const sc = look.scene;
     const homeX = -w / 2 - 2.6;
     const homeZ = -d / 2 + 0.5;
     const homeTurn = 0.5;
     const nearHome = (lx: number, lz: number) =>
       new THREE.Vector3(lx, 0, lz).applyAxisAngle(UP, homeTurn).add(new THREE.Vector3(homeX, 0, homeZ));
-    if (place === 'desert') {
-      put('ranch', homeX, homeZ, 1.6, homeTurn);
-      const pump = nearHome(-2.4, -0.2);
-      put('windpump', pump.x, pump.z, 0.6, homeTurn);
-      const trough = nearHome(-2.3, 1.1);
-      put('trough', trough.x, trough.z, 0.45, homeTurn + 1.4);
-    } else {
-      add(makeBarn(), homeX, homeZ, 1.8, homeTurn, 1);
-      const silo = nearHome(-2.1, -0.5);
-      put('silo', silo.x, silo.z, 0.6, rnd());
-      const trough = nearHome(1.9, 1.7);
-      put('trough', trough.x, trough.z, 0.5, homeTurn + 0.3);
+    if (sc.home.model === 'barn') add(makeBarn(), homeX, homeZ, sc.home.r, homeTurn, 1);
+    else put(sc.home.model, homeX, homeZ, sc.home.r, homeTurn);
+    for (const n of sc.nearHome) {
+      const at = nearHome(n.at[0], n.at[1]);
+      put(n.model, at.x, at.z, n.r, n.turn === 'random' ? rnd() : homeTurn + n.turn);
     }
 
     // Small things in a ring close around the board, where the camera can see them.
-    const ring = (name: ModelName, count: number, r: number, low: boolean, scale: () => number) => {
-      for (let tries = 0, n = 0; tries < 200 && n < count; tries++) {
+    for (const it of sc.ring) {
+      const [lo, hi] = it.scale;
+      for (let tries = 0, n = 0; tries < 200 && n < it.count; tries++) {
         const x = (rnd() - 0.5) * (w + 7);
         const z = (rnd() - 0.5) * (d + 6);
-        if (!offBoard(x, z, 0.35 + r) || !isClear(x, z, r) || (!low && cameraSide(x, z))) continue;
-        put(name, x, z, r, rnd() * Math.PI * 2, scale());
+        if (!offBoard(x, z, 0.35 + it.r) || !isClear(x, z, it.r) || (!it.low && cameraSide(x, z))) continue;
+        put(it.model, x, z, it.r, rnd() * Math.PI * 2, lo + rnd() * (hi - lo));
         n++;
       }
-    };
-    if (place === 'desert') {
-      ring('pricklypear', 7, 0.35, false, () => 0.8 + rnd() * 0.5);
-      ring('rock', 8, 0.3, true, () => 0.7 + rnd() * 0.6);
-      // Red rock far out behind the board; the fog turns it into a skyline.
-      for (let i = 0, tries = 0; i < 6 && tries < 60; tries++) {
+    }
+    // Big things far out behind the board; the fog turns them into a skyline.
+    if (sc.far) {
+      const [lo, hi] = sc.far.scale;
+      for (let i = 0, tries = 0; i < sc.far.count && tries < 60; tries++) {
         const a = Math.PI * (1.08 + rnd() * 0.84);
         const dist = 15 + rnd() * 6;
         const x = Math.cos(a) * dist;
         const z = Math.sin(a) * dist - 3;
         if (!isClear(x, z, 3)) continue;
-        put('mesa', x, z, 3, rnd() * Math.PI * 2, 1.3 + rnd() * 0.9);
+        put(sc.far.model, x, z, 3, rnd() * Math.PI * 2, lo + rnd() * (hi - lo));
         i++;
       }
-    } else {
-      ring('bush', 8, 0.45, false, () => 0.85 + rnd() * 0.4);
-      ring('stump', 2, 0.35, false, () => 1);
-      ring('rock', 6, 0.3, true, () => 0.7 + rnd() * 0.5);
-      ring('flowers', 10, 0.3, true, () => 0.9 + rnd() * 0.3);
     }
 
-    // Trees on the farm, saguaros in the desert (fewer of them).
-    const tall = place === 'desert' ? 24 : 46;
+    // The "trees": pines, saguaros, crystal spires, kelp.
     let placed = 0;
-    for (let tries = 0; tries < 400 && placed < tall; tries++) {
+    const [tLo, tHi] = sc.tall.scale;
+    for (let tries = 0; tries < 400 && placed < sc.tall.count; tries++) {
       const x = (rnd() - 0.5) * 26;
       const z = (rnd() - 0.5) * 26 - 3;
       if (!offBoard(x, z, 0.9) || !isClear(x, z, 0.45)) continue;
       if (z > d / 2 + 2.5 && Math.abs(x) < w / 2 + 2) continue; // keep the camera side open
-      if (place === 'desert') {
-        const cactus = modelCopy('saguaro');
-        if (cactus) add(cactus, x, z, 0.45, rnd() * Math.PI, 0.8 + rnd() * 0.6);
+      const scale = tLo + rnd() * (tHi - tLo);
+      const turn = rnd() * Math.PI;
+      if (sc.tall.model === 'tree') {
+        const t = makeTree(scale);
+        add(t, x, z, 0.45, turn, t.scale.x);
       } else {
-        const t = makeTree(0.8 + rnd() * 0.7);
-        add(t, x, z, 0.45, rnd() * Math.PI, t.scale.x);
+        put(sc.tall.model, x, z, 0.45, turn, scale);
       }
       placed++;
+    }
+
+    // Round crater bowls around the field: a dark floor and a raised, low-poly rim catching the sun.
+    if (sc.craters) {
+      for (let i = 0, tries = 0; i < sc.craters && tries < 300; tries++) {
+        const big = i < 4;
+        const rad = big ? 1.1 + rnd() * 1.2 : 0.35 + rnd() * 0.6;
+        const x = (rnd() - 0.5) * 30;
+        const z = (rnd() - 0.5) * 30 - 3;
+        if (!offBoard(x, z, rad + 0.3) || !isClear(x, z, rad)) continue;
+        const c = makeCrater(rad);
+        c.position.set(x, baseY, z);
+        c.rotation.y = rnd() * Math.PI;
+        scenery.add(c);
+        taken.push({ x, z, r: rad });
+        i++;
+      }
+    }
+
+    // At sea: the seabed. The field is a shallow sandy lagoon; around it the sand drops away in block
+    // terraces into deep water, and the colour fades from bright sand to deep blue (like a voxel ocean).
+    if (look.water) {
+      const sand = modelMesh('sand_tile');
+      if (sand) {
+        const R = 22;
+        const n = (2 * R + 1) * (2 * R + 1);
+        seabed = new THREE.InstancedMesh(sand.geometry, sand.material, n);
+        const m4 = new THREE.Matrix4();
+        const q = new THREE.Quaternion();
+        const shallow = new THREE.Color(0xfff2cc);
+        const deep = new THREE.Color(0x1d4660);
+        const col = new THREE.Color();
+        const spread = new THREE.Vector3(16 / 15.6, 1, 16 / 15.6);
+        // Line the blocks up with the field's squares (w x d is the field plus a half-square rim).
+        const cols = Math.round(w - 0.5);
+        const rows = Math.round(d - 0.5);
+        const ox = cols % 2 ? 0 : 0.5;
+        const oz = rows % 2 ? 0 : 0.5;
+        let k = 0;
+        for (let gz = -R; gz <= R; gz++) {
+          for (let gx = -R; gx <= R; gx++) {
+            const x = gx + ox;
+            const z = gz + oz;
+            // Distance outside the field (in squares): 0 inside the lagoon.
+            const out = Math.max(0, Math.abs(x) - cols / 2, Math.abs(z) - rows / 2);
+            const steps = out <= 0.6 ? 0 : Math.min(5, Math.ceil((out - 0.6) * 0.8));
+            const top = SEABED_Y - steps * 0.375 - (steps > 0 && rnd() < 0.15 ? 0.375 : 0);
+            m4.compose(new THREE.Vector3(x, top, z), q.setFromAxisAngle(UP, Math.floor(rnd() * 4) * (Math.PI / 2)), spread);
+            seabed.setMatrixAt(k, m4);
+            const depthK = Math.min(1, (SEABED_Y - top) / 1.1);
+            col.copy(shallow).lerp(deep, depthK);
+            col.multiplyScalar(0.93 + rnd() * 0.1);
+            seabed.setColorAt(k, col);
+            k++;
+          }
+        }
+        seabed.count = k;
+        seabed.receiveShadow = true;
+        scenery.add(seabed);
+      }
+    }
+
+    // At sea: a shark fin circles the field (it's just looking).
+    if (place === 'sea') {
+      for (let i = 0; i < 2; i++) {
+        const f = makeFin();
+        scenery.add(f);
+        fish.push({ obj: f, radius: Math.max(w, d) / 2 + 2.5 + i * 4 + rnd() * 2, speed: (0.16 + rnd() * 0.08) * (i ? -1 : 1), phase: rnd() * Math.PI * 2, height: 0 });
+      }
     }
 
     // Tufts all over the ground, one instanced mesh.
     const tuft = modelMesh(look.tuft);
     if (tuft) {
-      const TUFTS = place === 'desert' ? 120 : 220;
+      const TUFTS = sc.tufts;
       tufts = new THREE.InstancedMesh(tuft.geometry, tuft.material, TUFTS);
       tufts.receiveShadow = true;
       const m4 = new THREE.Matrix4();
@@ -230,7 +401,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         const z = Math.sin(a) * dist;
         if (!offBoard(x, z, 0.3) || !isClear(x, z, 0.05)) continue;
         const sc = 0.8 + rnd() * 0.7;
-        m4.compose(new THREE.Vector3(x, -0.25, z), q.setFromAxisAngle(UP, rnd() * Math.PI * 2), new THREE.Vector3(sc, sc, sc));
+        m4.compose(new THREE.Vector3(x, baseY, z), q.setFromAxisAngle(UP, rnd() * Math.PI * 2), new THREE.Vector3(sc, sc, sc));
         tufts.setMatrixAt(n++, m4);
       }
       tufts.count = n;
@@ -265,6 +436,15 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let driftClock = 0;
   let boardW = 7.5;
   let boardD = 9.5;
+  let focusObj: THREE.Object3D | null = null;
+  let overview = false;
+  const pan = new THREE.Vector3();
+  const panWant = new THREE.Vector3();
+  const restPos = new THREE.Vector3();
+  const focusPos = new THREE.Vector3();
+  // Only on wide screens: a phone in portrait already shows the whole board at a good size.
+  const canFollow = () => WORLD_LOOK && !!focusObj && camera.aspect >= 1 && boardD > FOLLOW_ROWS;
+  const following = () => canFollow() && !overview;
 
   const resize = () => {
     const w = canvas.clientWidth || window.innerWidth;
@@ -304,9 +484,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     camera.clearViewOffset();
     camera.updateProjectionMatrix();
     corners.length = 0;
+    const viewD = following() ? FOLLOW_ROWS : boardD;
     for (const x of [-boardW / 2, boardW / 2])
       for (const y of [-0.2, 0.9])
-        for (const z of [-boardD / 2 - 0.4, boardD / 2]) corners.push(new THREE.Vector3(x, y, z));
+        for (const z of [-viewD / 2 - 0.4, viewD / 2]) corners.push(new THREE.Vector3(x, y, z));
     // Steeper view in portrait (more board, less sky); flatter in landscape.
     const elev = THREE.MathUtils.degToRad(camera.aspect < 1 ? 58 : 52);
     const dir = new THREE.Vector3(0, Math.sin(elev), Math.cos(elev));
@@ -343,10 +524,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       else lo = mid;
     }
     const b = bounds(hi);
+    restPos.copy(camera.position);
     fitDist = hi;
     // Fog follows the camera distance so a far-away camera (small screens) still sees the farm.
-    fog.near = hi * 1.15;
-    fog.far = hi * 2.6;
+    fog.near = hi * fogK[0];
+    fog.far = hi * fogK[1];
     fitElev = elev;
     fitTarget.copy(target);
     const cx = (b.minX + b.maxX) / 2;
@@ -404,14 +586,51 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       );
     }
     for (const fn of frameFns) fn(dt, time);
+    // World look: glide after Bessie (rows only; the whole width is always in view).
+    if (WORLD_LOOK && introMs <= 0 && !drift) {
+      panWant.set(0, 0, 0);
+      if (following() && focusObj) {
+        focusObj.getWorldPosition(focusPos);
+        const maxZ = Math.max(0, (boardD - FOLLOW_ROWS) / 2);
+        panWant.z = Math.min(maxZ, Math.max(-maxZ, focusPos.z - 0.3));
+      }
+      pan.lerp(panWant, 1 - Math.exp(-dt * 3.5));
+      camera.position.copy(restPos).add(pan);
+    }
     for (const r of rotors) r.rotation.z -= dt * 1.4;
+    if (water.visible) {
+      for (let i = 0; i < waterPos.count; i++) waterPos.setY(i, waveAt(waterPos.getX(i), waterPos.getZ(i), time));
+      waterPos.needsUpdate = true;
+      waterGeo.computeVertexNormals();
+      // the pixel ripples drift slowly
+      const map = water.material.map;
+      if (map) map.offset.set((time * 0.012) % 1, (time * 0.007) % 1);
+    }
+    for (const f of floaters) {
+      if (f.how === 'float') {
+        // drifting high and tumbling end over end, slowly
+        f.obj.position.y = f.base + Math.sin(time * 0.6 + f.phase) * 0.35;
+        f.obj.rotation.x = time * 0.25 + f.phase;
+        f.obj.rotation.z = time * 0.17 + f.phase * 0.5;
+      } else {
+        // riding the waves
+        f.obj.position.y = f.base + waveAt(f.obj.position.x, f.obj.position.z, time) * 1.6;
+        f.obj.rotation.z = Math.sin(time * 0.9 + f.phase) * 0.07;
+        f.obj.rotation.x = Math.sin(time * 0.7 + f.phase * 1.3) * 0.05;
+      }
+    }
+    for (const f of fish) {
+      const a = f.phase + time * f.speed;
+      f.obj.position.set(Math.cos(a) * f.radius, baseY + f.height + Math.sin(time * 1.3 + f.phase) * 0.04, Math.sin(a) * f.radius - 1);
+      f.obj.rotation.y = -a + (f.speed > 0 ? -Math.PI / 2 : Math.PI / 2); // along the direction of travel
+    }
     for (let i = 0; i < flyBase.length; i++) {
       const base = flyBase[i];
       const sd = flySeed[i];
       if (!base || !sd) continue;
       const { ph, sp } = sd;
       flyPos[i * 3] = base.x + Math.sin(time * sp + ph) * 0.5;
-      flyPos[i * 3 + 1] = base.y + Math.sin(time * sp * 1.7 + ph) * 0.25;
+      flyPos[i * 3 + 1] = motesRise ? base.y - 0.3 + ((time * sp * 0.5 + ph) % 2.4) : base.y + Math.sin(time * sp * 1.7 + ph) * 0.25;
       flyPos[i * 3 + 2] = base.z + Math.cos(time * sp * 0.8 + ph) * 0.5;
     }
     flyAttr.needsUpdate = true;
@@ -498,6 +717,16 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       introMs = 0;
       placeOrbit(0, fitElev, fitDist);
     },
+    setFocus: (obj) => {
+      focusObj = obj;
+      overview = false;
+      doFit();
+    },
+    setOverview: (on) => {
+      overview = on;
+      doFit();
+    },
+    canFollow,
     snapshot: (focus) => {
       try {
         // Read the frame straight after rendering it (no preserveDrawingBuffer needed).
@@ -534,7 +763,197 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 }
 
 /** The moon with the game's mark: a cloven hoof print pressed into it (same drawing as ui/mark.ts). */
+/** World look: the meadow's painted ground, matching the field tiles (grass on the farm, rippled sand in the desert). */
+const groundTextures = new Map<string, THREE.Texture>();
+function groundTexture(place: string): THREE.Texture {
+  const hit = groundTextures.get(place);
+  if (hit) return hit;
+  const N = 32;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d');
+  // Sand-like ground (ripples) for the desert and the seabed, dust for the Moon, grass for the farm.
+  const PAL: Record<string, [string, string, string]> = {
+    desert: ['#d4b483', '#c09f6c', '#dfc393'],
+    sea: ['#cdbf92', '#b3a476', '#dacda2'],
+  };
+  const pal = PAL[place];
+  const desert = !!pal;
+  if (g) {
+    const px = (x: number, y: number, col: string) => {
+      g.fillStyle = col;
+      g.fillRect(((x % N) + N) % N, ((y % N) + N) % N, 1, 1);
+    };
+    g.fillStyle = pal ? pal[0] : '#4f9a52';
+    g.fillRect(0, 0, N, N);
+    let seed = desert ? 11 : 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    if (place === 'moon') {
+      // Moon dust: fine speckle and a few tiny craters (dark bowl, lit lower-right rim), no ripples.
+      g.fillStyle = '#9d9ea2';
+      g.fillRect(0, 0, N, N);
+      for (let i = 0; i < 90; i++) px(Math.floor(rnd() * N), Math.floor(rnd() * N), rnd() < 0.5 ? '#909195' : '#a9aaae');
+      for (const [cx, cy] of [
+        [7, 9],
+        [22, 24],
+        [26, 6],
+      ]) {
+        for (let y = -2; y <= 2; y++) {
+          for (let x = -2; x <= 2; x++) {
+            const d = Math.hypot(x, y);
+            if (d <= 1.2) px((cx ?? 0) + x, (cy ?? 0) + y, '#7e7f84');
+            else if (d <= 2.3) px((cx ?? 0) + x, (cy ?? 0) + y, x + y > 0 ? '#b7b8bc' : '#88898e');
+          }
+        }
+      }
+    } else if (desert) {
+      for (let y0 = 4; y0 < N; y0 += 8) {
+        for (let x = 0; x < N; x++) {
+          const y = y0 + Math.round(Math.sin(((x + y0) * Math.PI * 2) / N) * 1.2);
+          if (rnd() < 0.6) px(x, y, pal?.[1] ?? '#c09f6c');
+          if (rnd() < 0.5) px(x, y - 1, pal?.[2] ?? '#dfc393');
+        }
+      }
+    } else {
+      for (let gy = 1; gy < N; gy += 5) {
+        for (let gx = (gy % 2) * 2 + 1; gx < N; gx += 5) {
+          const x = gx + Math.floor(rnd() * 2);
+          const y = gy + Math.floor(rnd() * 2);
+          px(x, y, '#5aa85a');
+          px(x, y + 1, '#3b7e40');
+          px(x + 1, y + 1, '#5aa85a');
+        }
+      }
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  // the meadow disc is 80 units across: one repeat per tile (the Moon's dust spans ~3 tiles, so its craters don't line up)
+  const rep = place === 'moon' ? 26 : 80;
+  t.repeat.set(rep, rep);
+  groundTextures.set(place, t);
+  return t;
+}
+
+const CRATER_FLOOR = new THREE.MeshStandardMaterial({ color: 0x5d5f65, roughness: 1, flatShading: true });
+const CRATER_RIM = new THREE.MeshStandardMaterial({ color: 0x9a9ca2, roughness: 1, flatShading: true });
+/** A crater: a sunken dark floor inside a low, faceted rim (10 sides: blocky, like the rest of the art). */
+function makeCrater(r: number): THREE.Group {
+  const g = new THREE.Group();
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(r, 10).rotateX(-Math.PI / 2), CRATER_FLOOR);
+  floor.position.y = 0.004;
+  floor.receiveShadow = true;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r, Math.max(0.09, r * 0.16), 3, 10).rotateX(Math.PI / 2), CRATER_RIM);
+  rim.scale.y = 0.55;
+  rim.castShadow = true;
+  rim.receiveShadow = true;
+  g.add(floor, rim);
+  return g;
+}
+
+/** A little blocky fish (body + tail), for the seabed. Swims along its local +X. */
+function makeFin(): THREE.Group {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color: 0x5f6b78, roughness: 0.6, flatShading: true });
+  // a blocky dorsal fin: three stacked steps leaning back, and a wake of foam behind it
+  for (let i = 0; i < 3; i++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(0.34 - i * 0.1, 0.12, 0.05), m);
+    step.position.set(-i * 0.06, 0.06 + i * 0.12, 0);
+    step.castShadow = true;
+    g.add(step);
+  }
+  const wake = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.9, 0.12).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xe8f2f4, transparent: true, opacity: 0.6, depthWrite: false })
+  );
+  wake.position.set(-0.45, 0.02, 0);
+  g.add(wake);
+  return g;
+}
+
+/** Pixel water: a blue base with lighter ripple streaks and a few glints, like a voxel game's water. */
+function waterTexture(): THREE.Texture {
+  const N = 32;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d');
+  if (g) {
+    g.fillStyle = '#3a86c8';
+    g.fillRect(0, 0, N, N);
+    let sd = 5;
+    const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const px = (x: number, y: number, col: string) => {
+      g.fillStyle = col;
+      g.fillRect(((x % N) + N) % N, ((y % N) + N) % N, 1, 1);
+    };
+    for (let i = 0; i < 26; i++) {
+      // short ripple streaks
+      const x = Math.floor(r() * N);
+      const y = Math.floor(r() * N);
+      const len = 3 + Math.floor(r() * 5);
+      for (let k = 0; k < len; k++) px(x + k, y + (k > len / 2 ? 1 : 0), r() < 0.5 ? '#6db4e8' : '#5aa4dc');
+    }
+    for (let i = 0; i < 40; i++) px(Math.floor(r() * N), Math.floor(r() * N), '#2f74b4');
+    for (let i = 0; i < 6; i++) px(Math.floor(r() * N), Math.floor(r() * N), '#cfeaff');
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(90, 90);
+  return t;
+}
+
+/** The Earth, as seen from the Moon Ranch: blue, a few green-brown continents, a wisp of cloud. */
+let earthTex: THREE.Texture | null = null;
+function earthTexture(): THREE.Texture {
+  if (earthTex) return earthTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  if (g) {
+    g.scale(2, 2);
+    g.fillStyle = '#3d7fc9';
+    g.beginPath();
+    g.arc(32, 32, 30, 0, Math.PI * 2);
+    g.fill();
+    g.save();
+    g.clip();
+    g.fillStyle = '#5f9a4a';
+    for (const [x, y, rx, ry] of [
+      [22, 22, 10, 7],
+      [40, 38, 9, 12],
+      [18, 44, 6, 4],
+    ]) {
+      g.beginPath();
+      g.ellipse(x ?? 0, y ?? 0, rx ?? 1, ry ?? 1, 0.4, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = 'rgba(255,255,255,0.75)';
+    g.fillRect(8, 30, 30, 3);
+    g.fillRect(30, 14, 22, 2);
+    // night side
+    g.fillStyle = 'rgba(5,8,20,0.55)';
+    g.beginPath();
+    g.arc(48, 40, 34, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+  earthTex = new THREE.CanvasTexture(c);
+  earthTex.colorSpace = THREE.SRGBColorSpace;
+  return earthTex;
+}
+
+let moonTex: THREE.Texture | null = null;
 function moonTexture(): THREE.Texture {
+  if (moonTex) return moonTex;
+  moonTex = drawMoonTexture();
+  return moonTex;
+}
+
+function drawMoonTexture(): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d');

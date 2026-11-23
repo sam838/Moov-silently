@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { build, c, g, hex } from './bb.mjs';
 import { mapModels } from './map.mjs';
 import { desertModels } from './desert.mjs';
+import { moonModels } from './moon.mjs';
+import { seaModels } from './sea.mjs';
 
 const repo = process.argv[2];
 const preview = path.join(path.dirname(fileURLToPath(import.meta.url)), 'tex');
@@ -348,8 +350,11 @@ const scarecrow = {
   ])],
 };
 
-const all = [hay, goathorns, fence, gate, pen, tree, barn, cow, farmer, dog, goat, scarecrow, ...mapModels, ...desertModels];
+const all = [hay, goathorns, fence, gate, pen, tree, barn, cow, farmer, dog, goat, scarecrow, ...mapModels, ...desertModels, ...moonModels, ...seaModels];
+// node models.mjs <repo> [name,name,...]: build only those (so models hand-edited in Blockbench are never overwritten).
+const only = process.argv[3] ? new Set(process.argv[3].split(',')) : null;
 for (const m of all) {
+  if (only && !only.has(m.name)) continue;
   const r = build(m, {
     bbOut: path.join(repo, 'art', `${m.name}.bbmodel`),
     glbOut: path.join(repo, 'public', 'models', `${m.name}.glb`),

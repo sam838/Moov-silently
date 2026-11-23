@@ -33,6 +33,7 @@ import {
   makeScarecrow,
   makeSleepingDog,
 } from './actors/models';
+import { modelCopy } from './actors/assets';
 import { createFx, type Fx } from './scene/fx';
 import { sfx } from './audio';
 import { buildBoard, INTRO_PROP_DELAY, introDelay, TILE_TOP, type Board } from './scene/board';
@@ -85,10 +86,31 @@ type Actor = {
   introAt: number;
   /** Tail group (cows flick theirs now and then, dogs wag), if the model has one. */
   tail: THREE.Object3D | null;
+  /** Moon / sea: a soft shadow on the tile below, so a floating actor's square is always clear. */
+  marker: THREE.Mesh | null;
 };
 
 const MOVES: readonly MoveDir[] = ['up', 'down', 'left', 'right'];
 const STEP_MS = 190;
+/** How high everyone floats (in the actor's own units, x1.3 in the world): Moon very high, sea a swim. */
+const MOON_FLOAT = 1.0;
+/** At sea everyone swims half under the surface (negative: down into the water). */
+const SEA_FLOAT = -0.56;
+/** ...except the farmer, who stands in his rowboat, and the Goat pretending to be a floating bale. */
+const BOAT_FLOAT = -0.02;
+const HAY_FLOAT = -0.08;
+const MARKER_GEO = new THREE.CircleGeometry(0.3, 24).rotateX(-Math.PI / 2);
+const MARKER_MAT = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false });
+/** At sea the marker is a ripple ring on the water around each swimmer. */
+const RIPPLE_GEO = new THREE.RingGeometry(0.3, 0.38, 28).rotateX(-Math.PI / 2);
+const RIPPLE_MAT = new THREE.MeshBasicMaterial({ color: 0xe8f4f8, transparent: true, opacity: 0.4, depthWrite: false });
+/** How a step looks at each place: slow, high moon-hops; a long low glide under water. */
+const MOTION: Record<Place, { dur: number; hop: number }> = {
+  farm: { dur: 1, hop: 1 },
+  desert: { dur: 1, hop: 1 },
+  moon: { dur: 1.3, hop: 2.6 },
+  sea: { dur: 1.25, hop: 0.45 },
+};
 const ACTOR_SCALE = 1.3;
 const HIT_STOP_MS = 120; // frozen beat between "spotted" and the reaction (large feedback tier)
 const fxByWorld = new WeakMap<World, Fx>();
@@ -182,6 +204,8 @@ export class Stage {
   private lanternGain = 1;
   private demo = false;
   private preview = false;
+  /** Moon: low gravity (everyone floats, steps are slow moon-hops). Sea: everyone swims. Looks only. */
+  private place: Place = 'farm';
   private demoT = 0;
   private nextDemoTick = 0;
   private shown: State; // state the actors are showing (may be a caught state not in history)
@@ -202,6 +226,9 @@ export class Stage {
     opts: StageOptions = {}
   ) {
     this.preview = opts.preview ?? false;
+    this.place = opts.place ?? 'farm';
+    document.body.dataset.place = this.place; // CSS: the vignette per place (black space, deep water)
+    bubbles.setLift(this.place === 'moon' ? MOON_FLOAT * 1.3 : this.place === 'sea' ? -0.35 : 0);
     this.demo = (opts.demo ?? false) || this.preview;
     this.fx = fxFor(world);
     this.level = makeLevel(def);
@@ -213,6 +240,8 @@ export class Stage {
     world.fit(this.board.size.w, this.board.size.d);
 
     this.bessie = this.makeActor(makeCow(lookFor('Bessie', 0)), this.demo && !this.preview ? this.hideSpot() : L.start, Math.PI);
+    // World look: on wide screens the camera follows Bessie (menus and the editor keep the whole board).
+    if (!this.demo) world.setFocus(this.bessie.obj);
     L.pens.forEach((p, i) => {
       const a = this.makeActor(makeCow(lookFor(L.friends[i] ?? '', i)), p, 0);
       a.baseScale = ACTOR_SCALE * 0.92;
@@ -222,6 +251,14 @@ export class Stage {
     L.guards.forEach((g) => {
       const { pos, face } = guardAt(g, 0);
       const model = g.kind === 'farmer' ? makeFarmer() : makeDog();
+      // At sea the farmer patrols standing in a rowboat (it rides along with him).
+      if (g.kind === 'farmer' && this.place === 'sea') {
+        const boat = modelCopy('rowboat');
+        if (boat) {
+          boat.rotation.y = Math.PI / 2; // bow along the farmer's facing (+Z)
+          (model.getObjectByName('rig') ?? model).add(boat);
+        }
+      }
       const a = this.makeActor(model, pos, angleFor(face[0], face[1]));
       this.guards.push(a);
       const light = new THREE.PointLight(g.kind === 'farmer' ? 0xffb347 : 0x9fd3ff, g.kind === 'farmer' ? 2.2 : 1.2, 3.2, 1.6);
@@ -424,6 +461,7 @@ export class Stage {
       obj,
       rig,
       tail: obj.getObjectByName('tail') ?? null,
+      marker: this.place === 'moon' || this.place === 'sea' ? this.makeMarker() : null,
       from: p.clone(),
       to: p.clone(),
       start: 0,
@@ -440,12 +478,20 @@ export class Stage {
     };
   }
 
+  private makeMarker(): THREE.Mesh {
+    const m = this.place === 'sea' ? new THREE.Mesh(RIPPLE_GEO, RIPPLE_MAT) : new THREE.Mesh(MARKER_GEO, MARKER_MAT);
+    m.renderOrder = 1;
+    this.root.add(m);
+    return m;
+  }
+
   private moveActor(a: Actor, to: THREE.Vector3, opts: { dur?: number; hop?: number; face?: number | null } = {}) {
     a.from.copy(a.obj.position);
     a.to.copy(to);
     a.start = performance.now();
-    a.dur = opts.dur ?? STEP_MS;
-    a.hop = opts.hop ?? 0.14;
+    const motion = MOTION[this.place];
+    a.dur = (opts.dur ?? STEP_MS) * motion.dur;
+    a.hop = (opts.hop ?? 0.14) * motion.hop;
     // Squash on landing (small feedback tier) only for real hops, not slides or guard steps.
     a.landPending = a.hop >= 0.1 && a.dur > 0;
     a.landAt = a.landPending ? a.start + a.dur : 0;
@@ -480,6 +526,20 @@ export class Stage {
       a.obj.rotation.y = a.rotFrom + (a.rotTo - a.rotFrom) * Math.min(1, k * 1.6);
       // idle life: breathing / tiptoe bob
       a.rig.position.y = Math.max(0, Math.sin(time * 2.2 + a.phase)) * 0.012 + a.lift;
+      if (this.place === 'moon') {
+        // Low gravity: everyone hangs a hand above the dust, drifting and slowly tumbling.
+        // Low gravity: everyone hangs about a cow's height up, bobbing and slowly rolling.
+        a.rig.position.y += MOON_FLOAT + Math.sin(time * 0.9 + a.phase) * 0.22;
+        a.obj.rotation.z = Math.sin(time * 0.5 + a.phase) * 0.2;
+        a.obj.rotation.x = Math.sin(time * 0.37 + a.phase * 1.3) * 0.14;
+      } else if (this.place === 'sea') {
+        // Swimming, head above the waves: a bob, the body pitching with each stroke, a sway.
+        const inBoat = this.guards.includes(a) && a.obj.getObjectByName('rowboat') !== undefined;
+        const depth = inBoat ? BOAT_FLOAT : this.hidersA.includes(a) ? HAY_FLOAT : SEA_FLOAT;
+        a.rig.position.y += depth + Math.sin(time * 1.7 + a.phase) * 0.035;
+        a.obj.rotation.x = Math.sin(time * (inBoat ? 1.2 : 3.4) + a.phase) * (inBoat ? 0.04 : 0.07);
+        a.obj.rotation.z = Math.sin(time * 0.9 + a.phase) * 0.05;
+      }
       // Stretch in the air, squash on landing, keep volume roughly constant.
       let sy = 1;
       if (k < 1 && a.hop >= 0.1) sy = 1 + 0.12 * Math.sin(Math.PI * k);
@@ -490,6 +550,12 @@ export class Stage {
       }
       const sxz = 1 / Math.sqrt(sy);
       a.rig.scale.set(sxz, sy, sxz);
+      if (a.marker) {
+        a.marker.visible = a.obj.visible;
+        a.marker.position.set(a.obj.position.x, TILE_TOP + 0.012, a.obj.position.z);
+        const ripple = this.place === 'sea' ? 1 + Math.sin(time * 2.4 + a.phase) * 0.12 : Math.max(0.45, 1 - a.rig.position.y * 0.35);
+        a.marker.scale.setScalar(ripple * (a.baseScale / ACTOR_SCALE));
+      }
       if (a.landPending && since >= 0) {
         a.landPending = false;
         if (a === this.bessie && !this.demo) this.fx.dust(a.obj.position);
@@ -514,10 +580,25 @@ export class Stage {
       if (jaw) jaw.position.x = Math.sin(time * 9) * 0.012;
     });
 
+    // Dropped hay floats on the Moon and rocks in the current under water.
+    if (this.place !== 'farm' && this.place !== 'desert') {
+      let i = 0;
+      for (const obj of this.baleObjs.values()) {
+        const rig = obj.children[0];
+        if (rig) {
+          const ph = i++ * 1.7;
+          rig.position.y = this.place === 'moon' ? 0.95 + Math.sin(time * 0.8 + ph) * 0.2 : -0.1 + Math.sin(time * 1.4 + ph) * 0.025;
+          rig.rotation.z = Math.sin(time * (this.place === 'moon' ? 0.4 : 1.2) + ph) * (this.place === 'moon' ? 0.22 : 0.06);
+          rig.rotation.x = this.place === 'moon' ? Math.sin(time * 0.3 + ph) * 0.15 : 0;
+        }
+      }
+    }
+
     // Idle life: a cow flicks her tail every few seconds, a dog wags.
     for (const a of all) {
       if (!a.tail) continue;
       if (this.guards.includes(a)) a.tail.rotation.y = Math.sin(time * 11 + a.phase) * 0.45;
+      else if (this.place === 'sea') a.tail.rotation.z = Math.sin(time * 6 + a.phase) * 0.4;
       else {
         const t = (time + a.phase) % 5.5;
         a.tail.rotation.z = t < 0.7 ? Math.sin(t * 18) * 0.5 * (1 - t / 0.7) : 0;
@@ -1202,6 +1283,7 @@ export class Stage {
   dispose(): void {
     this.disposed = true;
     this.offFrame();
+    if (!this.demo) this.world.setFocus(null);
     this.bubbles.clear();
     this.world.scene.remove(this.root);
     this.board.dispose();

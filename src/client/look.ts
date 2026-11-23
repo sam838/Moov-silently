@@ -1,0 +1,16 @@
+// The "world" look (the default): there is no game board. No slab, no tiles, no grid: the field is just
+// part of the farm's ground. Only what matters for play is drawn on it (hiding-spot patches, the path out
+// through the gate, lantern light, move rings); a fence marks the field's edge and a trail leads out of the
+// gate. On wide screens the camera moves in and follows Bessie. ?look=board shows the old board look.
+// Rules and levels are unchanged.
+function lookParam(): string | null {
+  try {
+    return new URLSearchParams(window.location.search).get('look');
+  } catch {
+    return null;
+  }
+}
+
+export const WORLD_LOOK = lookParam() !== 'board';
+/** The meadow's height in the world look: just under the tile tops, so the field and the board meet. */
+export const WORLD_GROUND_Y = 0.108;

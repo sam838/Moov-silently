@@ -1,0 +1,819 @@
+{
+ "meta": {
+  "format_version": "4.10",
+  "model_format": "free",
+  "box_uv": false
+ },
+ "name": "sailboat",
+ "model_identifier": "sailboat",
+ "visible_box": [
+  1,
+  1,
+  0
+ ],
+ "variable_placeholders": "",
+ "variable_placeholder_buttons": [],
+ "timeline_setups": [],
+ "unhandled_root_fields": {},
+ "resolution": {
+  "width": 128,
+  "height": 128
+ },
+ "elements": [
+  {
+   "name": "hull",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -4,
+    -2,
+    -11
+   ],
+   "to": [
+    4,
+    2,
+    11
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0,
+    0,
+    0
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      62,
+      60,
+      78,
+      68
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      50,
+      0,
+      94,
+      8
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      78,
+      60,
+      94,
+      68
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      0,
+      52,
+      44,
+      60
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      8,
+      0,
+      24,
+      44
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      24,
+      0,
+      40,
+      44
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "41ec9677-3d5e-44a5-9e5e-9f8cc401ff79"
+  },
+  {
+   "name": "bow",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -2.5,
+    -1,
+    -14
+   ],
+   "to": [
+    2.5,
+    2,
+    -11
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0,
+    0.5,
+    -12.5
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      44,
+      68,
+      54,
+      74
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      84,
+      68,
+      90,
+      74
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      54,
+      68,
+      64,
+      74
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      90,
+      68,
+      96,
+      74
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      64,
+      68,
+      74,
+      74
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      74,
+      68,
+      84,
+      74
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "51fa7e78-dbc9-471f-81ba-52954020fa9a"
+  },
+  {
+   "name": "mast",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -0.5,
+    2,
+    -2
+   ],
+   "to": [
+    0.5,
+    28,
+    -1
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0,
+    15,
+    -1.5
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      0,
+      0,
+      2,
+      52
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      2,
+      0,
+      4,
+      52
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      4,
+      0,
+      6,
+      52
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      6,
+      0,
+      8,
+      52
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      98,
+      68,
+      100,
+      70
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      100,
+      68,
+      102,
+      70
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "a7b7984e-308a-41f8-9c50-b3c0f8795b2a"
+  },
+  {
+   "name": "sail_0",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    0,
+    4,
+    -15
+   ],
+   "to": [
+    0.4,
+    8,
+    -1
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0.2,
+    6,
+    -8
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      32,
+      68,
+      33,
+      76
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      44,
+      52,
+      72,
+      60
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      33,
+      68,
+      34,
+      76
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      72,
+      52,
+      100,
+      60
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      40,
+      0,
+      41,
+      28
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      41,
+      0,
+      42,
+      28
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "1d9729d8-5708-4fac-b884-2b98b59addd5"
+  },
+  {
+   "name": "sail_1",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    0,
+    8,
+    -12.8
+   ],
+   "to": [
+    0.4,
+    12,
+    -1
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0.2,
+    10,
+    -6.9
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      34,
+      68,
+      35,
+      76
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      100,
+      52,
+      124,
+      60
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      35,
+      68,
+      36,
+      76
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      0,
+      60,
+      24,
+      68
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      42,
+      0,
+      43,
+      24
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      43,
+      0,
+      44,
+      24
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "44ad1444-9f09-44ed-a75a-a19ca19e50fe"
+  },
+  {
+   "name": "sail_2",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    0,
+    12,
+    -10.6
+   ],
+   "to": [
+    0.4,
+    16,
+    -1
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0.2,
+    14,
+    -5.8
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      36,
+      68,
+      37,
+      76
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      24,
+      60,
+      43,
+      68
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      37,
+      68,
+      38,
+      76
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      43,
+      60,
+      62,
+      68
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      44,
+      0,
+      45,
+      19
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      45,
+      0,
+      46,
+      19
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "1892f3a9-2220-4071-99b5-a746c265471d"
+  },
+  {
+   "name": "sail_3",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    0,
+    16,
+    -8.399999999999999
+   ],
+   "to": [
+    0.4,
+    20,
+    -0.9999999999999991
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0.2,
+    18,
+    -4.699999999999999
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      38,
+      68,
+      39,
+      76
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      94,
+      60,
+      109,
+      68
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      39,
+      68,
+      40,
+      76
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      109,
+      60,
+      124,
+      68
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      46,
+      0,
+      47,
+      15
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      47,
+      0,
+      48,
+      15
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "46ffad7a-5c12-47b4-b961-9ef48bb1e1ff"
+  },
+  {
+   "name": "sail_4",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    0,
+    20,
+    -6.199999999999999
+   ],
+   "to": [
+    0.4,
+    24,
+    -1
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0.2,
+    22,
+    -3.5999999999999996
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      40,
+      68,
+      41,
+      76
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      0,
+      68,
+      10,
+      76
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      41,
+      68,
+      42,
+      76
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      10,
+      68,
+      20,
+      76
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      48,
+      0,
+      49,
+      10
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      49,
+      0,
+      50,
+      10
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "46e5ec65-a0e5-4725-a39a-543c09b715b1"
+  },
+  {
+   "name": "sail_5",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    0,
+    24,
+    -4
+   ],
+   "to": [
+    0.4,
+    28,
+    -1
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0.2,
+    26,
+    -2.5
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      42,
+      68,
+      43,
+      76
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      20,
+      68,
+      26,
+      76
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      43,
+      68,
+      44,
+      76
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      26,
+      68,
+      32,
+      76
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      96,
+      68,
+      97,
+      74
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      97,
+      68,
+      98,
+      74
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "1cdaab9d-a18c-4336-b38f-8fbd4829a15b"
+  }
+ ],
+ "outliner": [
+  "41ec9677-3d5e-44a5-9e5e-9f8cc401ff79",
+  "51fa7e78-dbc9-471f-81ba-52954020fa9a",
+  "a7b7984e-308a-41f8-9c50-b3c0f8795b2a",
+  "1d9729d8-5708-4fac-b884-2b98b59addd5",
+  "44ad1444-9f09-44ed-a75a-a19ca19e50fe",
+  "1892f3a9-2220-4071-99b5-a746c265471d",
+  "46ffad7a-5c12-47b4-b961-9ef48bb1e1ff",
+  "46e5ec65-a0e5-4725-a39a-543c09b715b1",
+  "1cdaab9d-a18c-4336-b38f-8fbd4829a15b"
+ ],
+ "textures": [
+  {
+   "path": "",
+   "name": "sailboat.png",
+   "folder": "",
+   "namespace": "",
+   "id": "0",
+   "width": 128,
+   "height": 128,
+   "uv_width": 128,
+   "uv_height": 128,
+   "particle": false,
+   "use_as_default": false,
+   "layers_enabled": false,
+   "sync_to_project": "",
+   "render_mode": "default",
+   "render_sides": "auto",
+   "frame_time": 1,
+   "frame_order_type": "loop",
+   "frame_order": "",
+   "frame_interpolate": false,
+   "visible": true,
+   "internal": true,
+   "saved": false,
+   "uuid": "6e9e2f2a-3066-4e0e-b566-1aafe1c1c40a",
+   "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAABQ0lEQVR42u3dsQnCQBiG4ZtI93AJB3Axx7BwAyvBwtLOIgPoAAE5SeD8/Z4H/l681wQvcrbDbvP6NI/beehMz3vXjH6d3077FQIQgAAEIAABCEAAAhBA2QC2+2OpEYAABLBmAA0BEBiAFRQAAkAACICgAKycABAAAiArACsmAASAABAAQQFYKQEgAARAVgBWSAAIAAEgAASAABAAAkAACAABIAAEgAAQAOsH4B0SAAJAAAgAASAABMD/qHbMeu/RsabzZBUBCEAAAhCAAAQgAAEEBlDtr1YsYngA18vJLJhZAKmfhNRbmQAEIAABCEAAAhCAAASQG0DqfsYsgNTvw6n7GeWvANW2rntvBcN+iCMAAQgg+ShcAQhAAAIQgACqPs9mmfLPswEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACngDSxDek/kXrdQAAAAASUVORK5CYII="
+  }
+ ]
+}

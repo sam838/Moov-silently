@@ -19,7 +19,7 @@ import { loadModels } from './actors/assets';
 import { Editor } from './editor';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import { Stage, type TurnInfo } from './play';
-import { PLACE_NAMES } from './scene/places';
+import { PLACE_LABELS, PLACE_NAMES } from './scene/places';
 import { createWorld } from './scene/world';
 import { createBubbles } from './ui/bubbles';
 import { MOON_MARK } from './ui/mark';
@@ -60,6 +60,8 @@ const GOAT_HINTS = [
   'Not every hay bale is hay. Look closely before you lean on one.',
   'The Goat is hungry. Hay you drop next to him is gone in 2 turns.',
 ];
+/** A Big Farm (Sunday's stage 3): bigger than the usual 9 x 7 field. */
+const isBig = (l: LevelDef | undefined) => (l?.map.length ?? 0) > 9;
 const twistOf = (l: LevelDef | undefined) => (l?.twist && l.twist !== 'none' ? TWISTS[l.twist] : null);
 
 const ONBOARD_KEY = 'mq:onboarded';
@@ -205,9 +207,32 @@ function setPlayUi(visible: boolean) {
   hud.classList.toggle('hidden', !visible);
   controls.classList.toggle('hidden', !visible);
   updateSafeArea();
+  renderView();
 }
 
+// World look: "see the whole farm" while the camera follows Bessie (wide screens only).
+const viewBtn = $<HTMLButtonElement>('btn-view');
+let overview = false;
+function renderView() {
+  const show = !hud.classList.contains('hidden') && world.canFollow();
+  viewBtn.classList.toggle('hidden', !show);
+  viewBtn.setAttribute('aria-pressed', String(overview));
+  viewBtn.setAttribute('aria-label', overview ? 'Follow Bessie' : 'See the whole farm');
+}
+function toggleOverview() {
+  overview = !overview;
+  world.setOverview(overview);
+  renderView();
+}
+viewBtn.addEventListener('click', () => {
+  unlockAudio();
+  sfx.tap();
+  toggleOverview();
+});
+window.addEventListener('resize', () => renderView());
+
 function updateHud() {
+  renderView();
   if (solo && stage) {
     $('hud-stage').innerHTML = `<span class="solo-tag">${solo.kind === 'test' ? 'Test run' : 'Player farm'}</span>`;
     $('hud-name').textContent = solo.def.name;
@@ -295,7 +320,8 @@ function showStart() {
     .map((l, i) => {
       const r = results[i];
       const state = r ? 'done' : i === next ? 'up-next' : '';
-      return `<li class="stage-tile ${state}">
+      return `<li class="stage-tile ${state}${isBig(l) ? ' big' : ''}">
+        ${isBig(l) ? '<span class="big-tag">Big farm</span>' : ''}
         <span class="stage-n">${i + 1}</span>
         <span class="stage-name">${esc(l.name)}</span>
         <span class="stage-stars" aria-label="${r ? `${r.stars} of 3 stars` : 'not played'}">${r ? starStr(r.stars) : '☆☆☆'}${r?.timeMs != null ? ` <i>${formatTime(r.timeMs)}</i>` : ''}</span>
@@ -361,6 +387,7 @@ function startStage(i: number) {
   if (!def) return showStart();
   setPlayUi(true);
   shownHints.clear();
+  overview = false;
   stage = new Stage(
     world,
     bubbles,
@@ -382,7 +409,9 @@ function startStage(i: number) {
   updateHud();
   updateSafeArea();
   const tw = twistOf(def);
-  if (def.twist === 'goat') {
+  if (isBig(def)) {
+    setHint('The Big Farm: twice the field, three guards. Take your time.');
+  } else if (def.twist === 'goat') {
     setHint(GOAT_HINTS[i] ?? GOAT_HINTS[2] ?? null);
   } else if (i === 0 && onboarding()) {
     setHint(touch ? 'Tap a glowing ring next to Bessie to move.' : 'Click a glowing ring, or use the arrow keys / WASD.');
@@ -714,6 +743,8 @@ window.addEventListener('keydown', (e) => {
     stage.input(dir);
   } else if (e.key === 'h' || e.key === 'H' || e.key === 'e' || e.key === 'E') {
     toggleHay();
+  } else if ((e.key === 'm' || e.key === 'M') && world.canFollow()) {
+    toggleOverview();
   } else if (e.key === 'z' || e.key === 'Z') {
     stage.undo();
   } else if (e.key === 'r' || e.key === 'R') {
@@ -815,7 +846,7 @@ function topFarmsHtml(): string {
     .map(
       (f) => `<li><button class="pf" data-url="${esc(f.postUrl)}">
         <span class="pf-name">${esc(f.name)}</span>
-        <span class="pf-by">u/${esc(f.author)}${f.place === 'desert' ? ', desert' : ''}</span>
+        <span class="pf-by">u/${esc(f.author)}${f.place === 'farm' ? '' : `, ${PLACE_LABELS[f.place].toLowerCase()}`}</span>
         <span class="pf-votes" aria-label="${f.score} upvotes">▲ ${f.score}</span>
       </button></li>`
     )
@@ -943,6 +974,7 @@ function startSolo(s: Solo) {
   runEnd = null;
   setPlayUi(true);
   shownHints.clear();
+  overview = false;
   stage = new Stage(
     world,
     bubbles,

@@ -2,6 +2,7 @@
 import { reddit, redis } from '@devvit/web/server';
 import type { FarmEntry, FarmPlay, TopFarm } from '../shared/api';
 import { parseFarm, type FarmDraft, type FarmInfo } from '../shared/farms';
+import { isPlace } from '../shared/types';
 import { K } from './redisKeys';
 
 const WEEK_MS = 7 * 86_400_000;
@@ -126,7 +127,7 @@ function isTopFarm(v: unknown): v is TopFarm {
     typeof v.id === 'string' &&
     typeof v.name === 'string' &&
     typeof v.author === 'string' &&
-    (v.place === 'farm' || v.place === 'desert') &&
+    isPlace(v.place) &&
     typeof v.score === 'number' &&
     typeof v.postUrl === 'string'
   );

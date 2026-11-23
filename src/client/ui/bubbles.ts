@@ -16,6 +16,8 @@ export type Bubbles = {
   say: (target: THREE.Object3D, text: string, opts?: SayOptions) => void;
   clear: () => void;
   clearFor: (target: THREE.Object3D) => void;
+  /** Extra height for every bubble (when everyone floats, on the Moon). */
+  setLift: (h: number) => void;
 };
 
 /** At most this many bubbles at once, so they never bury the characters. */
@@ -28,6 +30,7 @@ const DEFAULT_HEIGHT = 1.2;
 export function createBubbles(world: World, layer: HTMLElement): Bubbles {
   const live: Bubble[] = [];
   let lastSaid = -Infinity;
+  let lift = 0;
   const tmp = new THREE.Vector3();
 
   const remove = (b: Bubble) => {
@@ -52,7 +55,7 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
         continue;
       }
       b.target.getWorldPosition(tmp);
-      tmp.y += b.height;
+      tmp.y += b.height + lift;
       const p = world.project(tmp);
       // Keep bubbles fully on screen (the tail stays roughly over the speaker).
       const w = b.el.offsetWidth;
@@ -110,5 +113,8 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
       for (const b of live.splice(0)) remove(b);
     },
     clearFor,
+    setLift(h) {
+      lift = h;
+    },
   };
 }

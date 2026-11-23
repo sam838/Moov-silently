@@ -1,10 +1,48 @@
 // How each place looks. Places never change the rules: a 'T' tile is a hiding spot everywhere
-// (tall grass on the farm, tall sagebrush in the desert), hay, fences and pens stay the same.
+// (tall grass on the farm, sagebrush in the desert, moon moss on the Moon, kelp on the seabed),
+// and hay, fences, pens, the farmer and the dog stay the same wherever they are. That's the joke.
 import type { Place } from '../../shared/types';
 import type { ModelName } from '../actors/assets';
 
 /** Instance tints per tile kind: a light checker, darker where you can hide. */
 export type TileTints = { a: number; b: number; tall: number; fence: number; exit: number };
+
+/** Something placed next to the main building, offset in the building's own frame (tiles). */
+type NearHome = { model: ModelName; at: [number, number]; r: number; turn: number | 'random' };
+type Scatter = { model: ModelName; count: number; r: number; low: boolean; scale: [number, number] };
+
+/** The scenery around the board. */
+export type PlaceScene = {
+  /** The main building, behind the board on the left ('barn' is built by models.ts). */
+  home: { model: ModelName | 'barn'; r: number };
+  nearHome: NearHome[];
+  /** Small things in a ring close around the board. */
+  ring: Scatter[];
+  /** Big things far out behind the board (the fog turns them into a skyline). */
+  far?: { model: ModelName; count: number; scale: [number, number] };
+  /** The "trees" ('tree' is built by models.ts). */
+  tall: { model: ModelName | 'tree'; count: number; scale: [number, number] };
+  tufts: number;
+  /** What hangs in the sky: our moon (with the hoof print), the Earth (seen from the Moon), or nothing. */
+  sky: 'moon' | 'earth' | 'none';
+  /** Little lights drifting about: fireflies, stars, or bubbles rising. */
+  motes: { color: number; rise: boolean };
+  /** Round crater bowls scattered around the field (built in code, low-poly). */
+  craters?: number;
+};
+
+/** Lighting mood. Defaults: soft moonlight, a gentle fill, distant fog. */
+export type PlaceMood = {
+  key: number;
+  fill: number;
+  /** Sun height: 'low' throws long, hard shadows. */
+  sun: 'high' | 'low';
+  /** Fog start / end as multiples of the camera distance (smaller = the edges fade sooner). */
+  fog: [number, number];
+  /** A starfield in the sky. */
+  stars: boolean;
+};
+export const DEFAULT_MOOD: PlaceMood = { key: 2.8, fill: 1.25, sun: 'high', fog: [1.15, 2.6], stars: false };
 
 export type PlaceLook = {
   /** Board models (single mesh, drawn instanced). */
@@ -23,6 +61,12 @@ export type PlaceLook = {
   ground: number;
   hemiSky: number;
   hemiGround: number;
+  /** The key light (moonlight, or light filtering down through the water). */
+  keyLight: number;
+  /** No ground: the field is open water (everyone swims, scenery floats on the waves). */
+  water?: boolean;
+  mood?: PlaceMood;
+  scene: PlaceScene;
 };
 
 export const PLACE_LOOKS: Record<Place, PlaceLook> = {
@@ -40,6 +84,24 @@ export const PLACE_LOOKS: Record<Place, PlaceLook> = {
     ground: 0x1d3b27,
     hemiSky: 0x8fa3d6,
     hemiGround: 0x3a3226,
+    keyLight: 0xd6e0ff,
+    scene: {
+      home: { model: 'barn', r: 1.8 },
+      nearHome: [
+        { model: 'silo', at: [-2.1, -0.5], r: 0.6, turn: 'random' },
+        { model: 'trough', at: [1.9, 1.7], r: 0.5, turn: 0.3 },
+      ],
+      ring: [
+        { model: 'bush', count: 8, r: 0.45, low: false, scale: [0.85, 1.25] },
+        { model: 'stump', count: 2, r: 0.35, low: false, scale: [1, 1] },
+        { model: 'rock', count: 6, r: 0.3, low: true, scale: [0.7, 1.2] },
+        { model: 'flowers', count: 10, r: 0.3, low: true, scale: [0.9, 1.2] },
+      ],
+      tall: { model: 'tree', count: 46, scale: [0.8, 1.5] },
+      tufts: 220,
+      sky: 'moon',
+      motes: { color: 0xfff2a0, rise: false },
+    },
   },
   desert: {
     tile: 'sand_tile',
@@ -56,8 +118,105 @@ export const PLACE_LOOKS: Record<Place, PlaceLook> = {
     ground: 0x6a553d,
     hemiSky: 0x9a90cf,
     hemiGround: 0x4a3424,
+    keyLight: 0xd6e0ff,
+    scene: {
+      home: { model: 'ranch', r: 1.6 },
+      nearHome: [
+        { model: 'windpump', at: [-2.4, -0.2], r: 0.6, turn: 0 },
+        { model: 'trough', at: [-2.3, 1.1], r: 0.45, turn: 1.4 },
+      ],
+      ring: [
+        { model: 'pricklypear', count: 7, r: 0.35, low: false, scale: [0.8, 1.3] },
+        { model: 'rock', count: 8, r: 0.3, low: true, scale: [0.7, 1.3] },
+      ],
+      far: { model: 'mesa', count: 6, scale: [1.3, 2.2] },
+      tall: { model: 'saguaro', count: 24, scale: [0.8, 1.4] },
+      tufts: 120,
+      sky: 'moon',
+      motes: { color: 0xfff2a0, rise: false },
+    },
+  },
+  moon: {
+    tile: 'moon_tile',
+    path: 'moon_path',
+    tall: 'moonmoss',
+    tuft: 'moontuft',
+    // Neutral grey dust (no lavender), lit by one harsh sun: like every good moon in games.
+    tints: { a: 0xe4e4e4, b: 0xdadada, tall: 0xa8a0c0, fence: 0xa4a4a4, exit: 0xd6d6d6 },
+    flat: { a: 0x8f9094, b: 0x86878b, tall: 0x4a3a7a, fence: 0x55575e, exit: 0x6e7078 },
+    bladeHue: 0.72,
+    bladeSat: 0.45,
+    slab: 0x3a3b42,
+    sky: 0x010205,
+    ground: 0x7c7e83,
+    hemiSky: 0x9aa0b4,
+    hemiGround: 0x0c0c10,
+    keyLight: 0xffffff,
+    mood: { key: 3.6, fill: 0.55, sun: 'low', fog: [0.95, 1.75], stars: true },
+    scene: {
+      home: { model: 'lander', r: 1.7 },
+      nearHome: [
+        { model: 'rocket', at: [-2.6, -0.4], r: 0.6, turn: 'random' },
+        { model: 'dome', at: [0.2, -2.6], r: 1.4, turn: 0.2 },
+        { model: 'solar', at: [2.4, 0.4], r: 0.55, turn: 0.1 },
+        { model: 'solar', at: [2.4, 1.6], r: 0.55, turn: 0.1 },
+      ],
+      ring: [
+        { model: 'rover', count: 1, r: 0.5, low: false, scale: [1, 1] },
+        { model: 'cheese', count: 2, r: 0.35, low: false, scale: [0.7, 1] },
+        { model: 'rock', count: 7, r: 0.3, low: true, scale: [0.6, 1.4] },
+      ],
+      far: { model: 'dome', count: 3, scale: [1.4, 2.2] },
+      tall: { model: 'spire', count: 7, scale: [1, 1.8] },
+      tufts: 140,
+      craters: 14,
+      sky: 'earth',
+      motes: { color: 0xffffff, rise: false },
+    },
+  },
+  sea: {
+    // The middle of the ocean: no ground at all, just water. The cows swim, the farmer rows.
+    water: true,
+    tile: 'jetty',
+    path: 'jetty',
+    tall: 'seaweed',
+    tuft: 'foam',
+    tints: { a: 0xffffff, b: 0xffffff, tall: 0xc8dccc, fence: 0xffffff, exit: 0xe8e2d8 },
+    flat: { a: 0x2f6a8a, b: 0x2a6080, tall: 0x2f5a2a, fence: 0x4a5a58, exit: 0x8a6a48 },
+    bladeHue: 0.28,
+    bladeSat: 0.45,
+    slab: 0x1d4e6e,
+    sky: 0x0b2238,
+    ground: 0x1d4e6e,
+    hemiSky: 0xb4d4f0,
+    hemiGround: 0x1a3a50,
+    keyLight: 0xe8f0ff,
+    mood: { key: 3.2, fill: 1.35, sun: 'high', fog: [1.1, 2.4], stars: true },
+    scene: {
+      home: { model: 'lighthouse', r: 1.3 },
+      nearHome: [
+        { model: 'rowboat', at: [-1.8, 1.6], r: 0.45, turn: 1.1 },
+        { model: 'buoy', at: [2.2, 1.2], r: 0.3, turn: 'random' },
+      ],
+      ring: [
+        { model: 'buoy', count: 5, r: 0.3, low: false, scale: [0.8, 1.1] },
+        { model: 'island', count: 2, r: 1, low: false, scale: [0.55, 0.8] },
+      ],
+      far: { model: 'island', count: 5, scale: [1.1, 1.9] },
+      tall: { model: 'sailboat', count: 4, scale: [0.9, 1.3] },
+      tufts: 0,
+      sky: 'moon',
+      motes: { color: 0xcff0ff, rise: false },
+    },
   },
 };
 
 /** How the menu names tonight's place. */
-export const PLACE_NAMES: Record<Place, string> = { farm: 'on the farm', desert: 'at the desert ranch' };
+export const PLACE_NAMES: Record<Place, string> = {
+  farm: 'on the farm',
+  desert: 'at the desert ranch',
+  moon: 'on the Moon',
+  sea: 'in the middle of the ocean',
+};
+/** Short label (player farm lists, the editor). */
+export const PLACE_LABELS: Record<Place, string> = { farm: 'Farm', desert: 'Desert', moon: 'Moon', sea: 'Ocean' };

@@ -1,7 +1,7 @@
 // Player-made farms: the limits, the preset names, and one validity check shared by the editor
 // (to explain problems) and the server (to refuse anything else). See MOO-VE-QUIETLY.md "Player farms".
 import { DIRS } from './logic';
-import type { GuardDef, GuardKind, LevelDef, MoveDir, Place, RC } from './types';
+import { isPlace, type GuardDef, type GuardKind, type LevelDef, type MoveDir, type Place, type RC } from './types';
 
 export const FARM_ROWS = 9;
 export const FARM_COLS = 7;
@@ -90,7 +90,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isRC = (v: unknown): v is RC =>
   Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isInteger(n));
 const isMoveDir = (v: unknown): v is MoveDir => typeof v === 'string' && v in DIRS;
-const isPlace = (v: unknown): v is Place => v === 'farm' || v === 'desert';
 const isKind = (v: unknown): v is GuardKind => v === 'farmer' || v === 'dog';
 const inList = (list: readonly string[], v: string) => list.includes(v);
 

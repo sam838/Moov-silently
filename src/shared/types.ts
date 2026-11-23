@@ -7,7 +7,9 @@ export type RC = [number, number]; // [row, col]
 export type GuardKind = 'farmer' | 'dog';
 
 /** Where a night takes place. Only changes the look (ground, scenery, sky), never the rules. */
-export type Place = 'farm' | 'desert';
+export type Place = 'farm' | 'desert' | 'moon' | 'sea';
+export const PLACES: readonly Place[] = ['farm', 'desert', 'moon', 'sea'];
+export const isPlace = (v: unknown): v is Place => PLACES.some((p) => p === v);
 
 /** Nightly twist (see MOO-VE-QUIETLY.md §4 "Twists"). */
 export type Twist = 'none' | 'sleeper' | 'flicker' | 'sneeze' | 'scarecrow' | 'goat';

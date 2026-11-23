@@ -4,6 +4,7 @@ import { blocks, tileAt, wakeTiles } from '../../shared/logic';
 import type { Level, MoveDir, Place, RC } from '../../shared/types';
 import { modelMesh } from '../actors/assets';
 import { makeFence, makeGate, makeHay, makePen, mat, rbox } from '../actors/models';
+import { WORLD_LOOK } from '../look';
 import { PLACE_LOOKS } from './places';
 
 export type Board = {
@@ -68,7 +69,7 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
   const slab = new THREE.Mesh(rbox(L.cols + 0.5, 0.3, L.rows + 0.5, 0.08), mat(look.slab));
   slab.position.y = -0.12;
   slab.receiveShadow = true;
-  group.add(slab);
+  if (!WORLD_LOOK && !look.water) group.add(slab); // no board in the world look; no ground at all at sea
 
   let seed = L.id.length * 9301;
   const rnd = () => {
@@ -82,21 +83,34 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
   const pathModel = modelMesh(look.path);
   const ownTileMat = grassModel ? null : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
   const tileY = grassModel ? TILE_TOP : TILE_TOP - 0.08; // the model's top face is its origin
-  const tint = grassModel ? look.tints : look.flat;
+  const baseTint = grassModel ? look.tints : look.flat;
+  // The world look drops the checker (one continuous field); hiding spots and fences keep their tint.
+  const tint = WORLD_LOOK ? { ...baseTint, b: baseTint.a } : baseTint;
+  // ...and closes the gaps between tiles.
+  const spread = WORLD_LOOK ? (grassModel ? 16 / 15.6 : 1 / 0.94) : 1;
   const onPath = (ch: string) => ch === 'E' && !!pathModel;
   const cells: { cell: RC; ch: string }[] = [];
-  for (let r = 0; r < L.rows; r++) for (let c = 0; c < L.cols; c++) cells.push({ cell: [r, c], ch: L.map[r]?.[c] ?? '.' });
+  for (let r = 0; r < L.rows; r++) {
+    for (let c = 0; c < L.cols; c++) {
+      const ch = L.map[r]?.[c] ?? '.';
+      // No board in the world look: only hiding spots and the way out are marked on the ground.
+      if ((WORLD_LOOK || look.water) && ch !== 'T' && ch !== 'E') continue;
+      if (look.water && ch === 'T') continue; // at sea the seaweed itself marks a hiding spot
+      cells.push({ cell: [r, c], ch });
+    }
+  }
   const nPath = cells.filter((t) => onPath(t.ch)).length;
   const tiles = new THREE.InstancedMesh(
     grassModel?.geometry ?? rbox(0.94, 0.16, 0.94, 0.04),
     grassModel?.material ?? ownTileMat ?? undefined,
     Math.max(1, cells.length - nPath)
   );
+  tiles.count = cells.length - nPath; // can be 0 in the world look (no hiding spots on this farm)
   const pathTiles = pathModel && nPath ? new THREE.InstancedMesh(pathModel.geometry, pathModel.material, nPath) : null;
   const tileMeshes = pathTiles ? [tiles, pathTiles] : [tiles];
   const slots: { mesh: THREE.InstancedMesh; idx: number; cell: RC; turn: THREE.Quaternion }[] = [];
   const m4 = new THREE.Matrix4();
-  const one = new THREE.Vector3(1, 1, 1);
+  const one = new THREE.Vector3(spread, 1, spread);
   const tileCol = new THREE.Color();
   let nextGrass = 0;
   let nextPath = 0;
@@ -121,6 +135,8 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
   const pens: THREE.Group[] = [];
   const props: { obj: THREE.Object3D; delay: number }[] = [];
   let gate = new THREE.Group();
+  const hayProps: THREE.Group[] = [];
+  const fences = new Set<THREE.Object3D>();
   const grassPositions: THREE.Vector3[] = [];
   const grassCells: RC[] = [];
   for (let r = 0; r < L.rows; r++) {
@@ -131,9 +147,11 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
         const h = makeHay();
         h.position.copy(at);
         group.add(h);
+        hayProps.push(h);
         props.push({ obj: h, delay: introDelay([r, c]) });
       } else if (ch === '#') {
         const f = makeFence();
+        fences.add(f);
         f.position.copy(at);
         group.add(f);
         props.push({ obj: f, delay: introDelay([r, c]) });
@@ -160,6 +178,50 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
     }
   }
 
+  // World look: a fence around the field (where the map has none of its own) and a trail out of the gate.
+  const extraMeshes: THREE.InstancedMesh[] = [];
+  if (WORLD_LOOK) {
+    const [er, ec] = L.exit;
+    const out: RC = er === 0 ? [-1, 0] : er === L.rows - 1 ? [1, 0] : ec === 0 ? [0, -1] : [0, 1];
+    // A rectangle of fence on the field's edge lines, one panel per tile side.
+    const ring: { at: RC; turn: number; inside: RC; side: RC }[] = [];
+    for (let c = 0; c < L.cols; c++) {
+      ring.push({ at: [-0.5, c], turn: 0, inside: [0, c], side: [-1, 0] });
+      ring.push({ at: [L.rows - 0.5, c], turn: 0, inside: [L.rows - 1, c], side: [1, 0] });
+    }
+    for (let r = 0; r < L.rows; r++) {
+      ring.push({ at: [r, -0.5], turn: Math.PI / 2, inside: [r, 0], side: [0, -1] });
+      ring.push({ at: [r, L.cols - 0.5], turn: Math.PI / 2, inside: [r, L.cols - 1], side: [0, 1] });
+    }
+    for (const { at, turn, inside, side } of ring) {
+      const ch = L.map[inside[0]]?.[inside[1]] ?? '';
+      if (ch === '#') continue; // the map already fences this side
+      if (ch === 'E' && side[0] === out[0] && side[1] === out[1]) continue; // the way out stays open
+      const f = makeFence();
+      fences.add(f);
+      f.position.copy(toWorld(at));
+      f.rotation.y = turn;
+      group.add(f);
+      props.push({ obj: f, delay: introDelay(inside) });
+    }
+    if (pathModel) {
+      const TRAIL = 5;
+      const trail = new THREE.InstancedMesh(pathModel.geometry.clone(), pathModel.material, TRAIL);
+      const along = new THREE.Quaternion().setFromAxisAngle(UP, out[0] === 0 ? Math.PI / 2 : 0);
+      for (let k = 1; k <= TRAIL; k++) {
+        const at = toWorld([er + out[0] * k, ec + out[1] * k]);
+        trail.setMatrixAt(k - 1, m4.compose(new THREE.Vector3(at.x, tileY, at.z), along, one));
+        trail.setColorAt(k - 1, tileCol.setHex(tint.exit));
+      }
+      trail.receiveShadow = true;
+      group.add(trail);
+      extraMeshes.push(trail);
+    }
+  }
+
+  // At sea, fences, pens, the gate and hay stand down in the water instead of on top of it.
+  if (look.water) for (const p of props) p.obj.position.y -= fences.has(p.obj) ? 0.24 : 0.1;
+
   // Hiding spots: hand-made clumps (art/tallgrass, art/sagebrush), two per tile turned against each other,
   // else cone blades.
   const clump = modelMesh(look.tall);
@@ -184,7 +246,9 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
         e.set(0, spin + k * 0.8, 0);
         const w = k ? 0.8 : 1;
         s.set(w, (0.85 + rnd() * 0.3) * (k ? 0.85 : 1), w);
-        m4.compose(new THREE.Vector3(px, at.y, pz), q.setFromEuler(e), s);
+        // At sea the seaweed grows from the sandy bottom (-0.62) and stands up out of the water.
+        if (look.water) s.y *= 1.45;
+        m4.compose(new THREE.Vector3(px, look.water ? -0.6 : at.y, pz), q.setFromEuler(e), s);
         bladeCol.setHSL(0.25 + rnd() * 0.08, 0.35, 0.8 + rnd() * 0.12);
       } else {
         const px = at.x + (rnd() - 0.5) * 0.8;
@@ -321,7 +385,7 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
       const k = clamp01((t - introDelay(cell)) / INTRO_TILE_MS);
       const e = easeOutBack(k);
       const sc = Math.max(0.001, 0.4 + 0.6 * e);
-      tmpM.compose(tmpP.set(cell[1] - ox, tileY - (1 - e) * 0.9, cell[0] - oz), turn, tmpS.set(sc, k <= 0 ? 0.001 : 1, sc));
+      tmpM.compose(tmpP.set(cell[1] - ox, tileY - (1 - e) * 0.9, cell[0] - oz), turn, tmpS.set(sc * spread, k <= 0 ? 0.001 : 1, sc * spread));
       mesh.setMatrixAt(idx, tmpM);
     }
     for (const m of tileMeshes) m.instanceMatrix.needsUpdate = true;
@@ -365,6 +429,19 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
     stripes.offset.x = (time * 0.15) % 1; // stripes slowly drift: "this is coming"
     earMat.opacity = 0.55 + 0.4 * pulse;
 
+    // Hay floats on the Moon and rocks in the current under water (the model inside each bale moves,
+    // so the bale itself stays on its tile).
+    if (place === 'moon' || place === 'sea') {
+      hayProps.forEach((h, i) => {
+        const inner = h.children[0];
+        if (!inner) return;
+        const ph = i * 1.9;
+        inner.position.y = place === 'moon' ? 0.95 + Math.sin(time * 0.8 + ph) * 0.2 : Math.sin(time * 1.4 + ph) * 0.025;
+        inner.rotation.z = Math.sin(time * (place === 'moon' ? 0.4 : 1.2) + ph) * (place === 'moon' ? 0.22 : 0.06);
+        inner.rotation.x = place === 'moon' ? Math.sin(time * 0.3 + ph) * 0.15 : 0;
+      });
+    }
+
     const ring = gate.getObjectByName('ring');
     if (ring) ring.rotation.z = time * 0.6;
   };
@@ -383,7 +460,7 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
     lightGeo.dispose();
     ringGeo.dispose();
     bladeGeo.dispose();
-    for (const m of tileMeshes) m.geometry.dispose(); // per-board copies; model materials stay shared
+    for (const m of [...tileMeshes, ...extraMeshes]) m.geometry.dispose(); // per-board copies; model materials stay shared
     ownTileMat?.dispose();
     ownBladeMat?.dispose();
   };

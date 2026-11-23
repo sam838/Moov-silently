@@ -161,15 +161,17 @@ Hand-made "Goat night" (`goat-1..3` in `pool.json`), previewed offline with `?ni
 - **The hungry Goat** (`M` tile): blocks walking, not light. Every turn, each dropped bale next to him takes a bite; after 2 bites (`GOAT_BITES`) it's eaten, before that turn's light check. So a bale next to him covers you for the turn you drop it and the next.
 - A catch is flagged `goat` when his trick did it (he popped/ate this turn, or the hay he ate / pretended to be would have hidden you). The caught card then shows his notebook page, and he gloats.
 
-### Places (added Nov 22)
-Each night happens at one place, the same for everyone (`placeForDay` in `daily.ts`, sent as `place` in `/api/init`). Looks only: the rules and the level maps don't change.
+### Places (added Nov 22, Moon and seabed Nov 23)
+Each night happens at one place, the same for everyone (`placeForDay` in `daily.ts`, a weekly loop, sent as `place` in `/api/init`). Looks only: the rules and the level maps don't change. The farmer, the dog, hay and fences stay exactly the same wherever they are: that's the joke.
 
-| Place | When | Ground and hiding spots | Around the board |
+| Place | Night | Hiding spots | Around the board |
 |---|---|---|---|
-| Farm | 2 nights out of 3 | Turf tiles, tall grass | Red barn, silo, trough, pine trees, bushes, flowers |
-| Desert ranch | Every 3rd night (Night 12, 15, 18…) | Sand tiles, red-clay path, tall sagebrush | Adobe ranch house, turning windmill pump, trough, saguaros, prickly pears, red mesas, purple night sky |
+| Farm | Thu, Sat, Sun (Big Farm), Tue | Tall grass | Red barn, silo, trough, pines, bushes, flowers |
+| Desert ranch | Mon | Sagebrush | Adobe ranch, turning windmill pump, saguaros, prickly pears, red mesas |
+| The Moon | Fri | Purple moon moss | Low gravity: everyone floats high (a shadow marks their square). Grey dust, one harsh low sun, black space at the edges, stars, round craters. Lunar lander (hoof-print flag), rocket, dome habitat, solar panels, rover, a few crystal spires, floating cheese |
+| The middle of the ocean | Wed | Seaweed sticking out of the water | No ground: open water with rolling waves. Cows, the dog and the Goat swim (head above water, a ripple ring marks their square); the farmer patrols in a rowboat; hay floats; a jetty is the way out. Lighthouse, buoys with lights, palm islands, sailboats, a circling shark fin |
 
-Preview offline with `?place=desert` (works with `?night=N` and `?night=goat`). Looks per place: `src/client/scene/places.ts`; models: `tools/art/map.mjs`, `tools/art/desert.mjs`.
+Player farms can use any place (the editor's place button cycles them). Preview offline with `?place=moon` / `?place=sea` (the ocean) / `?place=desert`. Looks per place: `src/client/scene/places.ts`; models: `tools/art/{map,desert,moon,sea}.mjs` (`node tools/art/models.mjs . name,name` builds only the named models).
 
 ### Player farms (added Nov 22)
 "Build your own farm" on the menu opens the editor: paint tiles straight onto the 3D board, draw guard walks (guards walk them live while you draw), pick farm or desert, then **Test my farm**.

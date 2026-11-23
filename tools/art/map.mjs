@@ -64,7 +64,7 @@ const tilePath = {
 
 // ---------------- tall grass (hiding spots) ----------------
 // A clump of blades over one tile. Shared with the desert (dry sage) via its palette.
-export function grassClump(name, pal, seed = 77) {
+export function grassClump(name, pal, seed = 77, hMin = 7, hRange = 4.5) {
   const blade = (seedHead) => (p) => {
     if (p.f === 'down') { p.fill(pal.root); return; }
     if (p.f === 'up') { p.fill(seedHead ? pal.seed : pal.tip); return; }
@@ -82,7 +82,7 @@ export function grassClump(name, pal, seed = 77) {
     // spread over the tile, a little denser in the middle
     const a = rnd() * Math.PI * 2, r = 6.5 * Math.sqrt(rnd());
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    const h = 7 + rnd() * 4.5;
+    const h = hMin + rnd() * hRange;
     const seedHead = i % 9 === 4;
     blades.push(c(`blade_${i}`, [x - 0.5, 0, z - 0.5], [1, h, 1], blade(seedHead), {
       rot: [(rnd() - 0.5) * 30, Math.round(rnd() * 90), (rnd() - 0.5) * 30],

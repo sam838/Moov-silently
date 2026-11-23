@@ -29,8 +29,10 @@ const EXCUSES = [
   'a leather jacket sale',
 ];
 
-// Where each night happens: mostly the farm, every third night the desert ranch.
-const PLACES: readonly Place[] = ['farm', 'farm', 'desert'];
+// Where each night happens, on a weekly loop (night 1 was a Thursday): mostly the farm (Sunday's
+// Big Farm too), Monday the desert ranch, Wednesday the bottom of the sea, Friday the Moon.
+// Looks only: the rules are the same everywhere.
+const PLACES: readonly Place[] = ['farm', 'moon', 'farm', 'farm', 'desert', 'farm', 'sea'];
 
 export function placeForDay(day: number): Place {
   return PLACES[(((day - 1) % PLACES.length) + PLACES.length) % PLACES.length] ?? 'farm';
