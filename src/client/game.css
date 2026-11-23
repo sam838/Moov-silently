@@ -1740,3 +1740,93 @@ body.card-open .hint {
     text-align: left;
   }
 }
+
+/* ---------- the farmer's evidence photo, taped into his notebook ---------- */
+.evidence {
+  position: relative;
+  width: min(78%, 280px);
+  margin: 12px auto 6px;
+  padding: 7px 7px 4px;
+  background: #fbf8f0;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28);
+  transform: rotate(-2.5deg);
+}
+.evidence img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  filter: sepia(0.25) contrast(1.05);
+}
+.evidence figcaption {
+  margin-top: 3px;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+/* a strip of tape holding it in */
+.evidence::before {
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 70px;
+  height: 18px;
+  transform: translateX(-50%) rotate(3deg);
+  background: rgba(233, 214, 171, 0.85);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .evidence {
+    display: none; /* no room on a landscape phone */
+  }
+}
+
+/* a perfect run: what the farmer wrote that night */
+.log-quip {
+  margin: 8px auto 2px;
+  max-width: 290px;
+  padding: 6px 10px 7px;
+  background: repeating-linear-gradient(transparent 0 19px, rgba(47, 95, 168, 0.18) 19px 20px), #fbf8f0;
+  font-style: italic;
+  color: var(--ink);
+  transform: rotate(-1.5deg);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.18);
+}
+.log-quip span {
+  display: block;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+/* ---------- the mark: a hoof print pressed into the moon ---------- */
+.moon .mark,
+.day-mark .mark {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.day-mark {
+  width: 46px;
+  height: 46px;
+  margin: -4px auto 2px;
+  filter: drop-shadow(0 0 12px rgba(243, 239, 216, 0.45));
+}
+
+/* Speech bubbles: small and above the head, so the characters stay visible */
+.bubble {
+  max-width: 170px;
+  padding: 4px 9px 5px;
+  font-size: 13px;
+  border-radius: 13px 11px 12px 10px;
+}
+@media (max-width: 480px) {
+  .bubble {
+    max-width: 150px;
+    font-size: 12.5px;
+  }
+}

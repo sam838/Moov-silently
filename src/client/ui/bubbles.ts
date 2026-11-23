@@ -4,14 +4,30 @@ import type { World } from '../scene/world';
 
 type Bubble = { el: HTMLDivElement; target: THREE.Object3D; height: number; until: number };
 
+export type SayOptions = {
+  ms?: number;
+  height?: number;
+  kind?: 'normal' | 'shout';
+  /** Flavour talk: only said when nobody else is talking and the last line was a while ago. */
+  chatter?: boolean;
+};
+
 export type Bubbles = {
-  say: (target: THREE.Object3D, text: string, opts?: { ms?: number; height?: number; kind?: 'normal' | 'shout' }) => void;
+  say: (target: THREE.Object3D, text: string, opts?: SayOptions) => void;
   clear: () => void;
   clearFor: (target: THREE.Object3D) => void;
 };
 
+/** At most this many bubbles at once, so they never bury the characters. */
+const MAX_LIVE = 2;
+/** Quiet time after any line before chatter may start again. */
+const CHATTER_GAP_MS = 4500;
+/** Bubbles float this far above the speaker's origin (world units) unless told otherwise. */
+const DEFAULT_HEIGHT = 1.2;
+
 export function createBubbles(world: World, layer: HTMLElement): Bubbles {
   const live: Bubble[] = [];
+  let lastSaid = -Infinity;
   const tmp = new THREE.Vector3();
 
   const remove = (b: Bubble) => {
@@ -74,13 +90,21 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
 
   return {
     say(target, text, opts = {}) {
+      const now = performance.now();
+      if (opts.chatter && (live.length > 0 || now - lastSaid < CHATTER_GAP_MS)) return;
       clearFor(target);
+      // Important lines push out the oldest bubble instead of piling up.
+      while (live.length >= MAX_LIVE) {
+        const oldest = live.shift();
+        if (oldest) remove(oldest);
+      }
+      lastSaid = now;
       const el = document.createElement('div');
       el.className = `bubble${opts.kind === 'shout' ? ' shout' : ''}`;
       el.textContent = text;
       el.style.visibility = 'hidden';
       layer.appendChild(el);
-      live.push({ el, target, height: opts.height ?? 1.0, until: performance.now() + (opts.ms ?? 2200) });
+      live.push({ el, target, height: (opts.height ?? 1.0) + (DEFAULT_HEIGHT - 1.0), until: now + (opts.ms ?? 2200) });
     },
     clear() {
       for (const b of live.splice(0)) remove(b);

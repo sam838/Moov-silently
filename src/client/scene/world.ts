@@ -30,6 +30,8 @@ export type World = {
   endIntro: () => void;
   /** Screen shake: add trauma 0..1 (shake = trauma², decays in real time). */
   addTrauma: (amount: number) => void;
+  /** A small photo of the scene around `focus` (the farmer's evidence when you're caught), or null. */
+  snapshot: (focus: THREE.Object3D | null) => string | null;
 };
 
 export function createWorld(canvas: HTMLCanvasElement): World {
@@ -73,7 +75,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   // Moon disc in the sky
   const moonDisc = new THREE.Mesh(
     new THREE.CircleGeometry(1.2, 32),
-    new THREE.MeshBasicMaterial({ color: 0xf3efd8, fog: false })
+    new THREE.MeshBasicMaterial({ map: moonTexture(), transparent: true, fog: false })
   );
   scene.add(moonDisc);
 
@@ -496,7 +498,72 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       introMs = 0;
       placeOrbit(0, fitElev, fitDist);
     },
+    snapshot: (focus) => {
+      try {
+        // Read the frame straight after rendering it (no preserveDrawingBuffer needed).
+        renderer.render(scene, camera);
+        const src = renderer.domElement;
+        const W = 360;
+        const H = 270;
+        const shot = document.createElement('canvas');
+        shot.width = W;
+        shot.height = H;
+        const g = shot.getContext('2d');
+        if (!g) return null;
+        // Crop a 4:3 window around the focus (or the middle of the screen).
+        const cw = Math.min(src.width, src.height * (4 / 3)) * 0.62;
+        const ch = cw * 0.75;
+        let cx = src.width / 2;
+        let cy = src.height / 2;
+        if (focus) {
+          const p = new THREE.Vector3();
+          focus.getWorldPosition(p);
+          p.project(camera);
+          cx = ((p.x + 1) / 2) * src.width;
+          cy = ((1 - p.y) / 2) * src.height;
+        }
+        const sx = Math.min(Math.max(0, cx - cw / 2), src.width - cw);
+        const sy = Math.min(Math.max(0, cy - ch * 0.6), src.height - ch);
+        g.drawImage(src, sx, sy, cw, ch, 0, 0, W, H);
+        return shot.toDataURL('image/jpeg', 0.8);
+      } catch {
+        return null;
+      }
+    },
   };
+}
+
+/** The moon with the game's mark: a cloven hoof print pressed into it (same drawing as ui/mark.ts). */
+function moonTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  if (g) {
+    g.scale(2, 2);
+    g.fillStyle = '#f3efd8';
+    g.beginPath();
+    g.arc(32, 32, 30, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#e3dabd';
+    const craters: [number, number, number][] = [
+      [47, 18, 3.2],
+      [16, 44, 2.4],
+    ];
+    for (const [x, y, r] of craters) {
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.translate(32, 32);
+    g.rotate((-14 * Math.PI) / 180);
+    g.translate(-32, -32);
+    g.fillStyle = '#d6c8a2';
+    g.fill(new Path2D('M28.5 17C22 18.5 19.5 29 21.2 39.5 22.4 45.5 28.6 45.2 29.6 39.6 30.8 32.4 31 24.4 28.5 17Z'));
+    g.fill(new Path2D('M35.5 17C42 18.5 44.5 29 42.8 39.5 41.6 45.5 35.4 45.2 34.4 39.6 33.2 32.4 33 24.4 35.5 17Z'));
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 function dotTexture(): THREE.Texture {

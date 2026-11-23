@@ -22,6 +22,7 @@ import { Stage, type TurnInfo } from './play';
 import { PLACE_NAMES } from './scene/places';
 import { createWorld } from './scene/world';
 import { createBubbles } from './ui/bubbles';
+import { MOON_MARK } from './ui/mark';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -311,8 +312,8 @@ function showStart() {
       <p class="night">Night ${init.day}, ${esc(dateLabel())}${init.place === 'farm' ? '' : `, ${esc(PLACE_NAMES[init.place])}`}</p>
     </header>
     <section class="menu-panel" aria-label="Tonight's farm">
-      <p class="mission">Rescue your friends ${esc(listNames(friends))} without being seen.</p>
-      <p class="plans">The farmer has big plans for tomorrow: <b>${esc(init.excuse)}</b>.</p>
+      <p class="mission">${esc(listNames(friends))} ${friends.length > 1 ? 'are' : 'is'} locked up. Get ${friends.length > 1 ? 'them' : 'her'} out. Quietly.</p>
+      <p class="plans">The farmer's plans for tomorrow: <b>${esc(init.excuse)}</b>. Not on our watch.</p>
       ${tonightsTwist ? `<p class="twist">Tonight's twist: <b>${esc(tonightsTwist.name)}</b>. ${esc(tonightsTwist.rule)}</p>` : ''}
       <ol class="stage-row">${stages}</ol>
       ${status.length ? `<p class="status">${status.join('')}</p>` : ''}
@@ -388,9 +389,9 @@ function startStage(i: number) {
   } else if (tw && i === 0) {
     setHint(tw.rule);
   } else if (def.friends.length > 1) {
-    setHint(`${listNames(def.friends)} are locked in the pens. Free them, then reach the gate.`);
+    setHint(`${listNames(def.friends)} are in the pens. Get them, then the gate.`);
   } else {
-    setHint(`${def.friends[0] ?? 'Your friend'} is locked in the pen. Free her, then reach the gate.`);
+    setHint(`${def.friends[0] ?? 'Your friend'} is in the pen. Get her, then the gate.`);
   }
 }
 
@@ -400,11 +401,11 @@ function turnHints(t: TurnInfo, def: LevelDef) {
   const allFreed = t.state.freed.every(Boolean);
   if (t.freedNow >= 0) {
     const name = def.friends[t.freedNow] ?? 'She';
-    if (first) return hintOnce('follow', `${name} is following you. Keep her out of the light too.`);
-    if (allFreed) return hintOnce('gate', 'Everyone out! Head for the gate.');
-    return hintOnce(`freed${t.freedNow}`, `${name} joins the line.`);
+    if (first) return hintOnce('follow', `${name} follows you now. Keep her out of the light too.`);
+    if (allFreed) return hintOnce('gate', 'Everyone out. Make for the gate.');
+    return hintOnce(`freed${t.freedNow}`, `${name} falls in behind you.`);
   }
-  if (allFreed && t.state.freed.length > 0) return hintOnce('gate', 'Now lead everyone to the gate!');
+  if (allFreed && t.state.freed.length > 0) return hintOnce('gate', 'Everyone out. Make for the gate.');
   const tw = twistOf(def);
   if (tw && stageIdx === 0 && first && t.state.t === 3) return hintOnce('twist', tw.rule);
   if (first) {
@@ -412,11 +413,20 @@ function turnHints(t: TurnInfo, def: LevelDef) {
       return hintOnce('light', 'Solid light: where they look now. Striped light: where they look next. Avoid both.');
     }
     if (t.nextToDanger && t.state.t >= 2) {
-      return hintOnce('wait', touch ? 'Need the farmer to pass first? Tap Wait.' : 'Need the farmer to pass first? Press Space to wait.');
+      return hintOnce('wait', touch ? 'Let him pass first. Tap Wait.' : 'Let him pass first. Press Space to wait.');
     }
     if (t.inGrass) return hintOnce('grass', 'Tall grass hides you, even in the light.');
   }
 }
+
+/** What the farmer wrote on a night you ran the par route: nothing happened, as far as he knows. */
+const SLEPT_THROUGH = [
+  'Saw nothing. Slept great.',
+  'Quiet night. Counted zero cows. Lovely.',
+  'Gate was open this morning. Probably the wind.',
+  'Heard a bell around midnight. Must have dreamed it.',
+];
+const sleptThrough = (n: number): string => SLEPT_THROUGH[n % SLEPT_THROUGH.length] ?? 'Saw nothing. Slept great.';
 
 const LOG_ENTRIES = {
   farmer: [
@@ -446,6 +456,8 @@ const LOG_ENTRIES = {
 
 function showCaught(c: Caught) {
   setPlayUi(true);
+  // The farmer's evidence: a photo of the moment, taped into his notebook.
+  const photo = world.snapshot(stage?.bessieObj ?? null);
   const pool = c.goat
     ? LOG_ENTRIES.goat
     : c.by === 'dog'
@@ -462,12 +474,13 @@ function showCaught(c: Caught) {
   const moves = stage?.moveCount ?? 0;
   const entry = pool[moves % pool.length] ?? pool[0];
   const minutes = String(10 + ((moves * 3) % 50)).padStart(2, '0');
-  hintOnce('caught', 'Getting caught is fine. Undo is free and unlimited.');
+  hintOnce('caught', 'Caught is fine. Undo is free, as often as you like.');
   showCard(
     `
     <div class="caught">
       <p class="log-head">Farmer's log, 11:${minutes} pm</p>
       <h2 class="log-entry">${esc(entry)}</h2>
+      ${photo ? `<figure class="evidence"><img src="${photo}" alt="The farmer's photo of the moment you were spotted" /><figcaption>Exhibit A</figcaption></figure>` : ''}
       <p class="log-aside">${
         c.goat
           ? 'The Goat got you. Hay with horns is not hay, and bales next to him get eaten.'
@@ -523,13 +536,14 @@ async function stageWon(moves: Dir[]) {
       <h2>${esc(def.name)}</h2>
       <p class="time-big" aria-label="Time">${formatTime(timeMs)}</p>
       <p class="stat">${n} moves, par ${par}</p>
+      ${stars >= 3 ? `<p class="log-quip"><span>Farmer's log</span>${esc(sleptThrough(n + stageIdx))}</p>` : ''}
       <p class="fine" id="best">${
         prevTime !== null && newRecord
           ? `New best time, ${formatTime(prevTime - timeMs)} faster.`
           : prevTime !== null
             ? `Your best is ${formatTime(prevTime)}.`
             : stars < 3
-              ? `${n - par} over par. There's a sneakier route.`
+              ? `${n - par} over par. There's a quieter way.`
               : 'Par route. Nobody saw a thing.'
       }</p>
       <button class="btn primary big" id="next">${esc(nextLabel)}</button>
@@ -588,6 +602,7 @@ async function showDayCard() {
     const rank = lb?.me?.rank ?? lastRank;
     return `
     <div class="day">
+      <div class="day-mark">${MOON_MARK}</div>
       <h2>Night ${init.day}: the herd is free</h2>
       <div class="ribbon-row">${results.map((r) => (r ? rosette(r.stars, 'small') : '<span class="rosette empty small"></span>')).join('')}</div>
       ${totalTime !== null ? `<p class="time-big">${formatTime(totalTime)}</p>` : ''}
@@ -843,7 +858,7 @@ function showFarmMenu(fp: FarmPlay) {
     </header>
     <section class="menu-panel" aria-label="Player farm">
       <h2 class="farm-title">${esc(f.name)}</h2>
-      <p class="mission">Rescue ${nameList(f.friends)} without being seen. Par is ${f.par} moves.</p>
+      <p class="mission">${nameList(f.friends)} ${f.friends.length > 1 ? 'are' : 'is'} locked up on u/${esc(f.author)}'s farm. Par is ${f.par} moves.</p>
       ${fp.best !== null ? `<p class="status"><span>Your best: ${fp.best} moves${fp.rank ? `, #${fp.rank}` : ''}</span></p>` : ''}
       ${boardHtml(fp.top, fp.players, fp.rank)}
       <button class="btn primary big" id="go">${fp.best !== null ? 'Play again' : 'Start sneaking'}</button>
@@ -894,7 +909,7 @@ function openEditor() {
 async function testFarm(farm: FarmDraft) {
   editor.hide();
   testing = farm;
-  showCard(`<div class="checking"><div class="moon"></div><p>The farmer is walking his rounds…</p></div>`);
+  showCard(`<div class="checking"><div class="moon">${MOON_MARK}</div><p>The farmer is walking his rounds…</p></div>`);
   // Let the card paint before the (synchronous) solver runs.
   await new Promise((r) => window.setTimeout(r, 60));
   const def = farmLevel(farm, 'test');
@@ -1044,7 +1059,8 @@ async function farmWon(moves: Dir[], n: number, par: number, timeMs: number) {
       <h2>${esc(fp.farm.name)}</h2>
       <p class="time-big" aria-label="Time">${formatTime(timeMs)}</p>
       <p class="stat">${n} moves, par ${par}</p>
-      <p class="fine">${stars < 3 ? `${n - par} over par. There's a sneakier route.` : 'Par route. Nobody saw a thing.'}</p>
+      ${stars >= 3 ? `<p class="log-quip"><span>Farmer's log</span>${esc(sleptThrough(n))}</p>` : ''}
+      <p class="fine">${stars < 3 ? `${n - par} over par. There's a quieter way.` : 'Par route. Nobody saw a thing.'}</p>
       ${extra}
       <button class="btn primary big" id="retry">${stars < 3 ? 'Try for the blue ribbon' : 'Play again'}</button>
       <button class="btn ghost" id="build">Build your own farm</button>

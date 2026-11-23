@@ -26,7 +26,7 @@ const hayBale = (ground) => (p) => {
   else p.streaks([HAY.dark, HAY.mid, HAY.mid, HAY.light]);
   if (ground && p.side) { p.bottom(1, HAY.shadow, 0.85); p.top(1, HAY.light, 0.5); }
 };
-const twine = (p) => { p.fill(HAY.twine); p.noise([HAY.twineLit, HAY.twineLit, HAY.twineDark], 0.3); };
+const twine = (p) => { p.fill(HAY.twine); p.bevel(HAY.twineLit, HAY.twineDark); };
 const straw = (p) => { p.fill(HAY.straw); if (p.w >= p.h) p.col(p.w - 1, HAY.tip); else p.row(p.h - 1, HAY.tip); };
 const hay = {
   name: 'hay', seed: 7,
@@ -47,7 +47,7 @@ const goathorns = {
   name: 'goathorns', seed: 5,
   root: [g('horns', [0, 0, 0], [
     c('horn_l', [-1.8, 8.25, -0.5], [0.75, 2.5, 0.75], (p) => { p.fill(GH.horn); p.top(1, GH.tip); }, { rot: [-30, 0, 0], origin: [-1.4, 8.5, -0.1] }),
-    c('horn_r', [1.05, 8.25, -0.5], [0.75, 2.5, 0.75], (p) => { p.fill(GH.horn); p.top(1, GH.tip); }, { rot: [-30, 0, 0], origin: [1.4, 8.5, -0.1] }),
+    c('horn_r', [1.05, 8.25, -0.5], [0.75, 1.25, 0.75], (p) => { p.fill(GH.horn); if (p.f === 'up') p.fill(GH.ear); }, { rot: [-30, 0, 0], origin: [1.4, 8.5, -0.1] }),
     c('ear', [6.6, 4, 0.5], [2, 0.75, 1.25], (p) => { p.fill(GH.ear); if (p.f === 'down') p.fill(GH.inner); }, { rot: [0, 0, -35], origin: [6.6, 4.4, 1.1] }),
   ])],
 };
@@ -76,12 +76,13 @@ const gate = {
     c('rope_l', [-2.4, 12.75, -4.95], [0.3, 0.75, 0.3], (p) => p.fill(GAT.rope)),
     c('rope_r', [2.1, 12.75, -4.95], [0.3, 0.75, 0.3], (p) => p.fill(GAT.rope)),
     c('sign', [-3, 10.25, -5.1], [6, 2.5, 0.5], (p) => {
-      p.fill(GAT.sign); p.noise([GAT.signDark], 0.12);
+      p.fill(GAT.sign); p.bevel(null, GAT.signDark);
       if (p.f === 'south' || p.f === 'north') {
-        // a hand-painted hoof print: the way out
+        // the game's mark, hand-painted: a cloven hoof print, two toes leaning together
         const cx = Math.floor(p.w / 2);
-        p.rect(cx - 3, 1, 2, 3, GAT.ink); p.rect(cx + 1, 1, 2, 3, GAT.ink);
-        p.set(cx - 3, 0, GAT.ink); p.set(cx + 2, 0, GAT.ink);
+        for (const [x, y] of [[-3, 1], [-3, 2], [-3, 3], [-2, 0], [-2, 1], [-2, 2], [-2, 3], [-2, 4], [-1, 3], [-1, 4]]) {
+          p.set(cx + x - 1, y, GAT.ink); p.set(cx - x, y, GAT.ink);
+        }
       }
     }),
   ],
@@ -106,15 +107,18 @@ const TR = H({ bark: '#4a3324', barkDark: '#3a281c', leaf: '#1f4d3a', light: '#2
 const leaves = (p) => {
   if (p.f === 'down') { p.fill(TR.dark); return; }
   p.fill(TR.leaf);
-  if (p.f === 'up') { p.noise([TR.light, TR.light, TR.lighter], 0.45); return; }
+  if (p.f === 'up') {
+    for (let y = 1; y < p.h - 1; y += 3) for (let x = (y % 2) + 1; x < p.w - 1; x += 4) { p.set(x, y, TR.light); p.set(x + 1, y, TR.lighter); p.set(x, y + 1, TR.light); }
+    return;
+  }
   p.top(1, TR.light); p.top(2, TR.lighter, 0.25);
-  p.noise([TR.light, TR.dark], 0.14);
+  for (let x = 2; x < p.w; x += 5) { p.set(x, Math.floor(p.h / 2), TR.dark); p.set(x + 1, Math.floor(p.h / 2) + 1, TR.dark); }
   p.bottom(1, TR.dark);
 };
 const tree = {
   name: 'tree', px: 1, seed: 21,
   root: [
-    c('trunk', [-1, 0, -1], [2, 6, 2], (p) => { p.fill(TR.bark); p.noise([TR.barkDark], 0.35); }),
+    c('trunk', [-1, 0, -1], [2, 6, 2], (p) => { p.fill(TR.bark); if (p.side) p.col(0, TR.barkDark); p.bevel(null, TR.barkDark); }),
     c('tier_1', [-7, 5, -7], [14, 6, 14], leaves),
     c('tier_2', [-5, 11, -5], [10, 6, 10], leaves, { rot: [0, 20, 0] }),
     c('tier_3', [-3, 17, -3], [6, 5, 6], leaves, { rot: [0, 40, 0] }),
@@ -125,7 +129,7 @@ const tree = {
 const BN = H({ red: '#7d2027', dark: '#651a20', light: '#8e2a31', roof: '#4a1418', roofDark: '#360e11', roofLight: '#5c1d22', trim: '#e8dcc4', door: '#3d1013', glow: '#ffd37a', hot: '#fff1b8', frame: '#3d1013' });
 const planks = (p) => {
   p.fill(BN.red);
-  if (p.side) { for (let x = 2; x < p.w; x += 3) p.col(x, BN.dark, 0.9); p.noise([BN.light], 0.04); p.bottom(1, BN.dark); }
+  if (p.side) { for (let x = 2; x < p.w; x += 3) p.col(x, BN.dark, 0.9); p.row(1, BN.light, 0.5); p.bottom(1, BN.dark); }
 };
 const walls = (p) => { planks(p); if (p.side) { p.col(0, BN.trim); p.col(p.w - 1, BN.trim); p.top(1, BN.trim); } };
 const shingles = (p) => { p.fill(BN.roof); if (p.f === 'up') { for (let y = 1; y < p.h; y += 3) p.row(y, BN.roofDark, 0.9); p.noise([BN.roofLight], 0.06); } };
@@ -161,7 +165,7 @@ const barn = {
 // Cow paint uses key colours the game swaps per cow: body, shade, spot, snout, snout shade.
 const COW = H({ body: '#f4f1ea', shade: '#e2dccf', spot: '#1d1d1f', snout: '#f2a7b4', snoutShade: '#e08f9e', hoof: '#3a2e28', horn: '#efe6cf', hornTip: '#c9b998', eye: '#ffffff', pupil: '#111111', nostril: '#7a3b48', tuft: '#2b2523', bell: '#d9a520', bellDark: '#a77a12', strap: '#7a3b2a', brow: '#141414' });
 const cowHide = (spots) => (p) => {
-  p.fill(COW.body); p.noise([COW.shade], 0.06);
+  p.fill(COW.body);
   if (p.side) p.bottom(1, COW.shade);
   if (p.f === 'down') { p.fill(COW.shade); return; }
   for (let i = 0; i < spots; i++) p.blob(1 + p.rnd() * (p.w - 2), 1 + p.rnd() * (p.h - 2), 1.6 + p.rnd() * 2.2, 1.4 + p.rnd() * 1.8, COW.spot);
@@ -175,8 +179,10 @@ const cow = {
     c('leg_fl', [-3, 0, -4], [2, 4, 2], cowLeg), c('leg_fr', [1, 0, -4], [2, 4, 2], cowLeg),
     c('leg_bl', [-3, 0, 2], [2, 4, 2], cowLeg), c('leg_br', [1, 0, 2], [2, 4, 2], cowLeg),
     c('body', [-3.5, 3.5, -4.5], [7, 5, 9], cowBody),
-    c('udder', [-1.5, 2.75, 0.5], [3, 1, 2.5], (p) => { p.fill(COW.snout); p.noise([COW.snoutShade], 0.2); }),
-    c('tail', [-0.5, 4.5, 4.5], [1, 4, 1], (p) => { cowHide(0)(p); if (p.side) p.bottom(2, COW.tuft); if (p.f === 'down') p.fill(COW.tuft); }, { rot: [-20, 0, 0], origin: [0, 8.5, 5] }),
+    c('udder', [-1.5, 2.75, 0.5], [3, 1, 2.5], (p) => { p.fill(COW.snout); p.bevel(null, COW.snoutShade); }),
+    g('tail', [0, 8.5, 5], [
+      c('tail', [-0.5, 4.5, 4.5], [1, 4, 1], (p) => { cowHide(0)(p); if (p.side) p.bottom(2, COW.tuft); if (p.f === 'down') p.fill(COW.tuft); }, { rot: [-20, 0, 0], origin: [0, 8.5, 5] }),
+    ]),
     g('head', [0, 8, -4.5], [
       c('head', [-2.5, 6.5, -8], [5, 4.5, 4], (p) => {
         cowHide(p.f === 'east' ? 1 : p.f === 'up' ? 1 : 0)(p);
@@ -186,7 +192,7 @@ const cow = {
         }
       }),
       c('snout', [-2, 6.5, -9], [4, 2.5, 1.5], (p) => {
-        p.fill(COW.snout); p.noise([COW.snoutShade], 0.12);
+        p.fill(COW.snout); p.bevel(null, COW.snoutShade);
         if (p.f === 'north') { p.rect(2, 1, 1, 2, COW.nostril); p.rect(5, 1, 1, 2, COW.nostril); p.bottom(1, COW.snoutShade); }
         if (p.f === 'down') p.fill(COW.snoutShade);
       }),
@@ -213,7 +219,7 @@ const plaid = (p) => {
   for (let y = 1; y < p.h; y += 3) p.row(y, FM.shirtDark);
   for (let x = 1; x < p.w; x += 3) for (let y = 1; y < p.h; y += 3) p.set(x, y, FM.plaid);
 };
-const denim = (p) => { p.fill(FM.denim); p.noise([FM.denimDark, FM.denimLight], 0.12); };
+const denim = (p) => { p.fill(FM.denim); p.bevel(FM.denimLight, FM.denimDark); if (p.f === 'north' || p.f === 'south') p.col(Math.floor(p.w / 2), FM.denimDark, 0.8); };
 const farmer = {
   name: 'farmer', seed: 41,
   root: [g('rig', [0, 0, 0], [
@@ -236,9 +242,12 @@ const farmer = {
       if (p.f === 'up') p.fill(FM.hair);
     }),
     c('nose', [-0.5, 11.75, -2.5], [1, 1, 0.5], (p) => p.fill(FM.skinShade)),
-    c('stache', [-1.5, 11, -2.4], [3, 0.6, 0.4], (p) => p.fill(FM.hair)),
-    c('brim', [-4, 14.5, -4], [8, 0.5, 8], (p) => { p.fill(FM.straw); p.noise([FM.strawDark], 0.3); }),
-    c('crown', [-2, 15, -2], [4, 2, 4], (p) => { p.fill(FM.straw); p.noise([FM.strawDark], 0.25); if (p.side) p.bottom(1, FM.band); }),
+    // the moustache is his whole personality
+    c('stache', [-2.25, 11, -2.5], [4.5, 0.75, 0.6], (p) => p.fill(FM.hair)),
+    c('stache_l', [-2.75, 10.1, -2.5], [0.75, 1.25, 0.6], (p) => p.fill(FM.hair), { rot: [0, 0, -12], origin: [-2.25, 11.2, -2.2] }),
+    c('stache_r', [2, 10.1, -2.5], [0.75, 1.25, 0.6], (p) => p.fill(FM.hair), { rot: [0, 0, 12], origin: [2.25, 11.2, -2.2] }),
+    c('brim', [-5.5, 14.5, -5.5], [11, 0.5, 11], (p) => { p.fill(FM.straw); p.weave(FM.strawDark); }),
+    c('crown', [-2, 15, -2], [4, 2.5, 4], (p) => { p.fill(FM.straw); p.weave(FM.strawDark, 4); if (p.side) p.bottom(1, FM.band); }),
     c('handle', [3.25, 8, -3.5], [0.5, 0.75, 0.5], (p) => p.fill(FM.metal)),
     c('cap', [2.5, 7.5, -4.25], [2, 0.5, 2], (p) => { p.fill(FM.metal); p.top(1, FM.metalLight, 0.5); }),
     c('base', [2.5, 5, -4.25], [2, 0.5, 2], (p) => p.fill(FM.metal)),
@@ -249,7 +258,7 @@ const farmer = {
 };
 
 const DG = H({ fur: '#9c6b3f', furDark: '#86592f', light: '#e8d2b0', ear: '#4a3020', black: '#111111', collar: '#2e86de', collarDark: '#1f5f9e', tag: '#9fd3ff' });
-const fur = (p) => { p.fill(DG.fur); p.noise([DG.furDark], 0.15); };
+const fur = (p) => { p.fill(DG.fur); p.bevel(null, DG.furDark); };
 const dog = {
   name: 'dog', seed: 51,
   root: [g('rig', [0, 0, 0], [
@@ -257,7 +266,9 @@ const dog = {
       c(`leg_${i}`, [x, 0, z], [1.5, 2.5, 1.5], (p) => { fur(p); if (p.side) p.bottom(1, DG.light); if (p.f === 'down') p.fill(DG.light); })),
     c('body', [-2, 2.5, -3.5], [4, 3, 7], (p) => { fur(p); if (p.f === 'down') p.fill(DG.light); }),
     c('chest', [-1.5, 2.75, -3.75], [3, 2.25, 1], (p) => { p.fill(DG.light); }),
-    c('tail', [-0.5, 4.75, 3.25], [1, 1, 3], (p) => { fur(p); if (p.f === 'east' || p.f === 'west') p.col(p.f === 'east' ? 0 : p.w - 1, DG.light); if (p.f === 'south') p.fill(DG.light); }, { rot: [-35, 0, 0], origin: [0, 5.25, 3.5] }),
+    g('tail', [0, 5.25, 3.5], [
+      c('tail', [-0.5, 4.75, 3.25], [1, 1, 3], (p) => { fur(p); if (p.f === 'east' || p.f === 'west') p.col(p.f === 'east' ? 0 : p.w - 1, DG.light); if (p.f === 'south') p.fill(DG.light); }, { rot: [-35, 0, 0], origin: [0, 5.25, 3.5] }),
+    ]),
     c('collar', [-2, 4.25, -4.25], [4, 0.75, 1.75], (p) => { p.fill(DG.collar); p.bottom(1, DG.collarDark); }, { inflate: 0.05 }),
     g('glow', [0, 3.9, -5.2], [c('tag', [-0.5, 3.4, -5.1], [1, 1, 0.4], (p) => p.fill(DG.tag))]),
     g('head', [0, 5.5, -3.5], [
@@ -273,7 +284,11 @@ const dog = {
 };
 
 const GT = H({ coat: '#e9e3d3', coatShade: '#d8d0bd', shade: '#cfc5ae', hoof: '#3a3029', horn: '#8c7a5e', hornDark: '#6e5f48', eye: '#e8c547', pupil: '#111111', nose: '#5a4a3c', pink: '#d9a0a0' });
-const coat = (p) => { p.fill(GT.coat); p.noise([GT.coatShade], 0.2); if (p.side) p.bottom(1, GT.shade, 0.6); };
+const coat = (p) => {
+  p.fill(GT.coat);
+  if (!p.side) return;
+  for (let x = 0; x < p.w; x += 2) { p.set(x, p.h - 1, GT.shade); p.set(x + 1, p.h - 2, GT.coatShade); }
+};
 const goatHorn = (p) => { p.fill(GT.horn); for (let y = 0; y < p.h; y += 2) p.row(y, GT.hornDark); };
 const goat = {
   name: 'goat', seed: 61,
@@ -293,10 +308,10 @@ const goat = {
       c('muzzle', [-0.9, 5.5, -7], [1.8, 1.6, 1], (p) => { p.fill(GT.shade); if (p.f === 'north') { p.set(0, 1, GT.nose); p.set(p.w - 1, 1, GT.nose); } }),
       g('jaw', [0, 5.25, -6], [
         c('jaw', [-0.7, 4.8, -6.9], [1.4, 0.7, 1.2], (p) => { p.fill(GT.shade); if (p.f === 'up') p.fill(GT.pink); }),
-        c('beard', [-0.4, 3.2, -6.6], [0.8, 1.8, 0.8], (p) => { p.fill(GT.coatShade); p.noise([GT.coat], 0.3); }),
+        c('beard', [-0.4, 3.2, -6.6], [0.8, 1.8, 0.8], (p) => { p.fill(GT.coatShade); p.bevel(GT.coat, null); }),
       ]),
       c('horn_l', [-1.15, 8.5, -4.9], [0.75, 2.5, 0.75], goatHorn, { rot: [35, 0, 0], origin: [-0.775, 8.5, -4.5] }),
-      c('horn_r', [0.4, 8.5, -4.9], [0.75, 2.5, 0.75], goatHorn, { rot: [35, 0, 0], origin: [0.775, 8.5, -4.5] }),
+      c('horn_r', [0.4, 8.5, -4.9], [0.75, 1.25, 0.75], (p) => { goatHorn(p); if (p.f === 'up') p.fill(GT.coat); }, { rot: [35, 0, 0], origin: [0.775, 8.5, -4.5] }),
       c('ear_l', [-3, 7, -4.75], [1.75, 0.75, 1], (p) => { p.fill(GT.coat); if (p.f === 'down') p.fill(GT.pink); }, { rot: [0, 0, 25], origin: [-1.25, 7.4, -4.25] }),
       c('ear_r', [1.25, 7, -4.75], [1.75, 0.75, 1], (p) => { p.fill(GT.coat); if (p.f === 'down') p.fill(GT.pink); }, { rot: [0, 0, -25], origin: [1.25, 7.4, -4.25] }),
     ]),
@@ -311,25 +326,25 @@ const scarecrow = {
     c('post', [-0.75, 0, -0.75], [1.5, 13, 1.5], wood(SC)),
     c('bar', [-6, 9, -0.5], [12, 1, 1], wood(SC)),
     c('shirt', [-3, 6.5, -1.5], [6, 4.5, 3], (p) => {
-      p.fill(SC.shirt); p.noise([SC.shirtDark], 0.15);
+      p.fill(SC.shirt); p.bevel(null, SC.shirtDark);
       if (p.f === 'north') { p.rect(6, 3, 4, 4, SC.patch); for (const [x, y] of [[6, 3], [9, 3], [6, 6], [9, 6]]) p.set(x, y, SC.stitch); p.set(2, 2, SC.ink); p.set(2, 5, SC.ink); }
     }),
-    c('sleeve_l', [-5, 8.75, -1], [2, 1.5, 2], (p) => { p.fill(SC.shirt); p.noise([SC.shirtDark], 0.2); }),
-    c('sleeve_r', [3, 8.75, -1], [2, 1.5, 2], (p) => { p.fill(SC.shirt); p.noise([SC.shirtDark], 0.2); }),
+    c('sleeve_l', [-5, 8.75, -1], [2, 1.5, 2], (p) => { p.fill(SC.shirt); p.bevel(null, SC.shirtDark); }),
+    c('sleeve_r', [3, 8.75, -1], [2, 1.5, 2], (p) => { p.fill(SC.shirt); p.bevel(null, SC.shirtDark); }),
     c('tuft_l', [-6.75, 8.5, -0.75], [1.5, 2, 1.5], strawP, { rot: [0, 0, 15] }),
     c('tuft_r', [5.25, 8.5, -0.75], [1.5, 2, 1.5], strawP, { rot: [0, 0, -15] }),
     c('tuft_b', [-2.5, 5.5, -1.25], [5, 1, 2.5], strawP),
     c('rope', [-1.5, 10.5, -1.5], [3, 0.75, 3], (p) => p.fill(SC.strawDark)),
     c('head', [-2.25, 11, -2.25], [4.5, 4.5, 4.5], (p) => {
-      p.fill(SC.burlap); p.noise([SC.burlapDark], 0.3);
+      p.fill(SC.burlap); p.weave(SC.burlapDark, 2);
       if (p.f !== 'north') return;
       for (const cx of [2, 6]) for (const [dx, dy] of [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]]) p.set(cx + dx, 3 + dy, SC.ink);
       p.rect(2, 6, 5, 1, SC.ink);
       for (const x of [2, 4, 6]) { p.set(x, 5, SC.ink); p.set(x, 7, SC.ink); }
     }),
-    c('brim', [-3.75, 15.25, -3.75], [7.5, 0.5, 7.5], (p) => { p.fill(SC.straw); p.noise([SC.strawDark], 0.3); }),
-    c('crown', [-1.75, 15.75, -1.75], [3.5, 2, 3.5], (p) => { p.fill(SC.straw); p.noise([SC.strawDark], 0.25); if (p.side) p.bottom(1, SC.band); }),
-    c('tip', [-0.75, 17.6, -0.75], [1.5, 1, 1.5], (p) => { p.fill(SC.straw); p.noise([SC.strawDark], 0.3); }, { rot: [0, 0, -15], origin: [0, 17.6, 0] }),
+    c('brim', [-3.75, 15.25, -3.75], [7.5, 0.5, 7.5], (p) => { p.fill(SC.straw); p.weave(SC.strawDark); }),
+    c('crown', [-1.75, 15.75, -1.75], [3.5, 2, 3.5], (p) => { p.fill(SC.straw); p.weave(SC.strawDark, 4); if (p.side) p.bottom(1, SC.band); }),
+    c('tip', [-0.75, 17.6, -0.75], [1.5, 1, 1.5], (p) => { p.fill(SC.straw); p.weave(SC.strawDark); }, { rot: [0, 0, -15], origin: [0, 17.6, 0] }),
   ])],
 };
 

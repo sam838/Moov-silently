@@ -95,6 +95,8 @@ export function makeCow(look: CowLook): THREE.Group {
     if (bell) bell.visible = !!look.bell;
     const brows = made.getObjectByName('brows');
     if (brows) brows.visible = !!look.angry;
+    // Bessie's head is a size too big for her: the hero silhouette, readable from across the farm.
+    if (look.bell) made.getObjectByName('head')?.scale.setScalar(1.14);
     return made;
   }
   const root = new THREE.Group();

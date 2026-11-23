@@ -89,15 +89,34 @@ export function build(model, { bbOut, glbOut, pngOut }) {
           }
         }
       },
-      grain(base, dark, light) { // wood: lengthwise along the longer side
+      grain(base, dark, light) { // wood: deliberate grain lines along the longer side, a lit top edge, one knot
         p.fill(base);
         const alongU = r.w >= r.h;
         const n = alongU ? r.h : r.w, len = alongU ? r.w : r.h;
-        for (let k = 0; k < n; k++) for (let t = 0; t < len; t++) {
-          const v = rnd();
-          const col = v < 0.12 ? dark : v < 0.2 ? light : null;
-          if (col) alongU ? set(t, k, col) : set(k, t, col);
+        const put = (k, t, col) => (alongU ? set(t, k, col) : set(k, t, col));
+        for (let k = 1; k < n; k += 3) {
+          let t = Math.floor(rnd() * 3);
+          while (t < len) {
+            const run = 3 + Math.floor(rnd() * 6);
+            for (let i = 0; i < run && t + i < len; i++) put(k, t + i, dark);
+            t += run + 2 + Math.floor(rnd() * 4);
+          }
         }
+        if (n >= 4) for (let t = 0; t < len; t++) put(0, t, light);
+        if (len >= 10 && n >= 4) {
+          const kt = 3 + Math.floor(rnd() * (len - 6)), kk = 1 + Math.floor(rnd() * (n - 2));
+          put(kk, kt, dark); put(kk, kt + 1, dark); put(kk - 1, kt, light);
+        }
+      },
+      /** Block shading with the light from above: lit top row, shaded bottom row (sides only). */
+      bevel(light, dark) {
+        if (!p.side) return;
+        if (light) p.row(0, light);
+        if (dark) p.row(r.h - 1, dark);
+      },
+      /** A woven pattern (straw hats, burlap): every few pixels on a diagonal. */
+      weave(col, step = 3) {
+        for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if ((x + y) % step === 0) set(x, y, col);
       },
     };
     r.cu.paint?.(p);

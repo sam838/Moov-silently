@@ -16,7 +16,6 @@ const SOIL = H({
 // Sides: a thick, dark turf mat over plain soil (only its top edge shows above the board rim).
 const soilSides = (p) => {
   p.fill(SOIL.g4);
-  p.noise([SOIL.g3], 0.2);
   p.top(1, SOIL.g3);
   const soil = Math.floor(p.h / 2);
   p.bottom(soil, SOIL.dirt2);
@@ -24,8 +23,13 @@ const soilSides = (p) => {
 };
 const grassTop = (p) => {
   p.fill(SOIL.grass);
-  p.noise([SOIL.g2, SOIL.g3, SOIL.g3], 0.4);
-  p.noise([SOIL.g4], 0.06);
+  for (let i = 0; i < 2; i++) p.blob(4 + p.rnd() * (p.w - 8), 4 + p.rnd() * (p.h - 8), 3 + p.rnd() * 2, 2 + p.rnd() * 2, SOIL.g3);
+  for (let gy = 1; gy < p.h - 2; gy += 5) {
+    for (let gx = (gy % 2) * 2 + 1; gx < p.w - 1; gx += 5) {
+      const x = gx + Math.floor(p.rnd() * 2), y = gy + Math.floor(p.rnd() * 2);
+      p.set(x, y, SOIL.g2); p.set(x, y + 1, SOIL.g4); p.set(x + 1, y + 1, SOIL.g2);
+    }
+  }
   // a few short bright blades and a clover leaf, so neighbouring tiles don't look stamped
   for (let i = 0; i < 6; i++) {
     const x = Math.floor(p.rnd() * p.w), y = Math.floor(p.rnd() * (p.h - 1));
@@ -49,8 +53,8 @@ const tilePath = {
     if (p.f === 'down') { p.fill(SOIL.dirt2); return; }
     if (p.side) { soilSides(p); return; }
     p.fill(SOIL.path);
-    p.noise([SOIL.path2, SOIL.path3], 0.35);
-    p.noise([SOIL.pebble], 0.04);
+    for (const x of [5, p.w - 6]) p.col(x, SOIL.path2, 0.7); // two worn wheel ruts
+    for (const [x, y] of [[12, 3], [20, 9], [7, 17], [22, 24], [14, 27]]) { p.set(x, y, SOIL.pebble); p.set(x + 1, y, SOIL.path3); }
     for (const x of [0, 1, p.w - 2, p.w - 1]) p.col(x, SOIL.grass, x === 0 || x === p.w - 1 ? 1 : 0.6);
     for (const x of [2, p.w - 3]) p.col(x, SOIL.g4, 0.25);
     const hoof = (x, y) => { p.rect(x, y, 1, 2, SOIL.hoof); p.rect(x + 2, y, 1, 2, SOIL.hoof); };
@@ -65,7 +69,7 @@ export function grassClump(name, pal, seed = 77) {
     if (p.f === 'down') { p.fill(pal.root); return; }
     if (p.f === 'up') { p.fill(seedHead ? pal.seed : pal.tip); return; }
     p.fill(pal.mid);
-    p.noise([pal.light], 0.12);
+    p.col(0, pal.light, 0.7);
     const third = Math.ceil(p.h / 3);
     p.bottom(third, pal.dark, 0.8);
     p.bottom(2, pal.root);
@@ -104,8 +108,9 @@ const BU = H({ leaf: '#2f6a3f', dark: '#22512f', light: '#3d7f4c', lighter: '#4f
 const bushLeaves = (berries) => (p) => {
   if (p.f === 'down') { p.fill(BU.dark); return; }
   p.fill(BU.leaf);
-  p.noise([BU.light, BU.light, BU.lighter], p.f === 'up' ? 0.45 : 0.25);
-  if (p.side) { p.bottom(1, BU.dark); p.noise([BU.dark], 0.1); }
+  // leaf clusters: a lit leaf with a shadow under it, on a staggered grid
+  for (let y = 1; y < p.h - 1; y += 3) for (let x = (y % 2) * 2; x < p.w - 1; x += 4) { p.set(x, y, BU.lighter); p.set(x + 1, y, BU.light); p.set(x, y + 1, BU.dark); }
+  if (p.side) { p.top(1, BU.light); p.bottom(1, BU.dark); }
   for (let i = 0; i < berries; i++) {
     const x = Math.floor(p.rnd() * (p.w - 1)), y = Math.floor(p.rnd() * (p.h - 1));
     p.set(x, y, BU.berry); p.set(x + 1, y, BU.berry); p.set(x, y + 1, BU.berry); p.set(x + 1, y + 1, BU.berryLit);
@@ -124,7 +129,9 @@ const bush = {
 const RK = H({ stone: '#7d7f86', dark: '#62646b', light: '#9a9ca3', moss: '#4f7a3f', mossDark: '#3d6232' });
 const stone = (p) => {
   p.fill(RK.stone);
-  p.noise([RK.dark, RK.light], 0.25);
+  // one crack and a lit top edge: rock, not static
+  let cx = Math.floor(p.w * 0.6), cy = 0;
+  while (cy < p.h) { p.set(cx, cy, RK.dark); cx += p.rnd() < 0.5 ? 0 : p.rnd() < 0.5 ? 1 : -1; cy++; }
   if (p.f === 'up') p.blob(p.w * 0.35, p.h * 0.4, p.w * 0.3, p.h * 0.3, RK.moss);
   if (p.side) { p.top(1, RK.light, 0.6); p.bottom(1, RK.dark); p.top(1, RK.moss, 0.3); }
 };
@@ -151,11 +158,11 @@ const stump = {
         p.rect(5, 5, 2, 2, ST.core);
         return;
       }
-      p.fill(ST.bark); p.noise([ST.barkDark], 0.35);
+      p.fill(ST.bark);
       if (p.side) { for (let x = 1; x < p.w; x += 3) p.col(x, ST.barkDark, 0.7); }
     }),
-    c('root_l', [-4.5, 0, -1], [2, 1.5, 2], (p) => { p.fill(ST.bark); p.noise([ST.barkDark], 0.3); }),
-    c('root_r', [2.5, 0, 0], [2, 1, 2.5], (p) => { p.fill(ST.bark); p.noise([ST.barkDark], 0.3); }),
+    c('root_l', [-4.5, 0, -1], [2, 1.5, 2], (p) => { p.fill(ST.bark); p.bevel(null, ST.barkDark); }),
+    c('root_r', [2.5, 0, 0], [2, 1, 2.5], (p) => { p.fill(ST.bark); p.bevel(null, ST.barkDark); }),
     // an axe left stuck in the top
     c('handle', [-0.25, 4, 0.5], [0.5, 5, 0.5], (p) => p.grain(ST.axe, ST.barkDark, ST.ringDark), { rot: [0, 0, -25], origin: [0, 4, 0.75] }),
     c('head', [-0.4, 3.5, -0.5], [0.8, 1.5, 2.5], (p) => { p.fill(ST.blade); p.top(1, ST.bladeLit); }, { rot: [0, 0, -25], origin: [0, 4, 0.75] }),

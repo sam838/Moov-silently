@@ -122,3 +122,9 @@ body {
     width: min(50vw, 200px);
   }
 }
+
+.moon .mark {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

@@ -1,0 +1,3 @@
+// The game's mark: a cloven hoof print pressed into the moon (also on the post preview, loading screen,
+// the 3D moon and the gate sign). Kept as one string so it is drawn the same everywhere.
+export const MOON_MARK = '<svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#f3efd8"/><circle cx="47" cy="18" r="3.2" fill="#e3dabd"/><circle cx="16" cy="44" r="2.4" fill="#e3dabd"/><g transform="rotate(-14 32 32)" fill="#d6c8a2"><path d="M28.5 17C22 18.5 19.5 29 21.2 39.5 22.4 45.5 28.6 45.2 29.6 39.6 30.8 32.4 31 24.4 28.5 17Z"/><path d="M35.5 17C42 18.5 44.5 29 42.8 39.5 41.6 45.5 35.4 45.2 34.4 39.6 33.2 32.4 33 24.4 35.5 17Z"/></g></svg>';

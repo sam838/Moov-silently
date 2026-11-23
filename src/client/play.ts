@@ -83,6 +83,8 @@ type Actor = {
   landAt: number;
   landPending: boolean;
   introAt: number;
+  /** Tail group (cows flick theirs now and then, dogs wag), if the model has one. */
+  tail: THREE.Object3D | null;
 };
 
 const MOVES: readonly MoveDir[] = ['up', 'down', 'left', 'right'];
@@ -113,21 +115,21 @@ const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.len
 const angleFor = (dr: number, dc: number) => Math.atan2(dc, dr);
 
 const LINES = {
-  start: ['Operation Moo-ve Quietly. Begin.', 'Hooves of silence. Go.', 'Nobody moo-ve. Except me.'],
-  grass: ['I am grass.', 'Act natural.', 'Just a very tall weed.', '*rustle*'],
-  wait: ['*holds breath*', '...', '*tiny moo held in*'],
-  undo: ["That didn't happen.", 'Rewind!', 'Plan B.'],
+  start: ['Lights out. Hooves soft. Go.', 'In and out. Nobody gets spotted.', 'He sleeps. We work.'],
+  grass: ['I am grass.', 'Act natural.', 'Just a very tall weed.', 'Hold. Hold.'],
+  wait: ['*holds breath*', 'Not yet.', 'Wait for it.'],
+  undo: ['That never happened.', 'Again. Smarter.', 'Plan B.'],
   freed: [
     "Took you long enough. I've been in here since Tuesday.",
     'My hero! Is it snack time?',
     'Finally. The hay in here is SO last week.',
     'I knew you would come. I hoped. Mostly.',
   ],
-  penned: ['Psst! Over here!', 'Help! Moo! Quietly!', 'Pssst!'],
-  farmerIdle: ['*yawn*', 'Did I leave the oven on?', 'Quiet night...', 'Who ate my sandwich?'],
+  penned: ['Psst! Over here!', 'Help! Quietly!', 'Bessie? Is that you?'],
+  farmerIdle: ['*yawn*', 'Did I leave the oven on?', 'Quiet night. Lovely.', 'Who ate my sandwich?', 'Must write that down.'],
   dogIdle: ['sniff sniff', '*wags*', 'Was that a squirrel?'],
   lineIdle: ['*chews loudly*', 'Are we there yet?', 'Achoo!', "I'm hungry.", 'Shh!'],
-  caughtFarmer: ['…Is that a cow?', 'HEY! Who left the barn open?', 'Wait. Cows walk at night?'],
+  caughtFarmer: ['…Is that a cow?', 'HEY! Who left the gate open?', 'Cows. Walking. At night. Noted.'],
   caughtDog: ['WOOF! WOOF!', 'Bark! (translation: COW!)'],
   caughtBump: ['Oh! Excuse me.', 'Huh? Sorry, ma’am.'],
   caughtSleeper: ['WOOF?! Who woke me up?', '*yawn* ...wait. COW!', 'Mmf... five more min— COW!'],
@@ -138,7 +140,7 @@ const LINES = {
   aboutToSneeze: ['Ah... ah...', 'Ah... AH...'],
   achoo: ['ACHOO!', 'AH-CHOO!'],
   sneezyIntro: ['I might sneeze. Just saying.', 'Hay fever season. Sorry in advance.'],
-  statue: ["I'm a statue.", 'You saw nothing.', 'Moo? I mean... no.'],
+  statue: ["I'm a lawn ornament.", 'You saw nothing.', 'This is a dream. Go back to bed.'],
   // The Goat. He wants you caught.
   goatPop: ['BAAA!', 'BAAAH! Surprise!', 'BLEHHH!'],
   goatSmug: ['baaa.', '*chews*', 'Tell the farmer I said hi.', 'Nice plan. Was.'],
@@ -148,7 +150,7 @@ const LINES = {
   goatHide: ['...', '*hay rustles*', '*suspicious chewing*'],
   haySet: ['There. Shade.', 'Hay, farmer. Look at this instead.', 'Instant wall.'],
   hayNo: ["Can't drop it there.", 'Not on his path.', 'No room.'],
-  win: ['Freedom!', 'We did it!', 'Moo-ve over, farmer!'],
+  win: ['Out. All of us.', 'Clean escape.', "Gate's behind us. Don't look back."],
 };
 
 export class Stage {
@@ -355,7 +357,7 @@ export class Stage {
     const farmer = this.guards[L.guards.findIndex((g) => g.kind === 'farmer')];
     if (farmer) {
       window.setTimeout(
-        () => !this.disposed && this.bubbles.say(farmer.obj, `Big day tomorrow: ${this.excuse}!`, { ms: 2600 }),
+        () => !this.disposed && this.bubbles.say(farmer.obj, `Big day tomorrow: ${this.excuse}!`, { ms: 2600, chatter: true }),
         1100
       );
     }
@@ -363,13 +365,13 @@ export class Stage {
     const sneezy = L.sneezer === undefined ? undefined : this.friends[L.sneezer];
     if (sneezy) {
       window.setTimeout(
-        () => !this.disposed && this.bubbles.say(sneezy.obj, pick(LINES.sneezyIntro), { ms: 2600 }),
+        () => !this.disposed && this.bubbles.say(sneezy.obj, pick(LINES.sneezyIntro), { ms: 2600, chatter: true }),
         5200
       );
     }
     if (firstFriend) {
       window.setTimeout(
-        () => !this.disposed && this.bubbles.say(firstFriend.obj, pick(LINES.penned), { ms: 2000 }),
+        () => !this.disposed && this.bubbles.say(firstFriend.obj, pick(LINES.penned), { ms: 2000, chatter: true }),
         4000
       );
     }
@@ -421,6 +423,7 @@ export class Stage {
     return {
       obj,
       rig,
+      tail: obj.getObjectByName('tail') ?? null,
       from: p.clone(),
       to: p.clone(),
       start: 0,
@@ -511,6 +514,16 @@ export class Stage {
       if (jaw) jaw.position.x = Math.sin(time * 9) * 0.012;
     });
 
+    // Idle life: a cow flicks her tail every few seconds, a dog wags.
+    for (const a of all) {
+      if (!a.tail) continue;
+      if (this.guards.includes(a)) a.tail.rotation.y = Math.sin(time * 11 + a.phase) * 0.45;
+      else {
+        const t = (time + a.phase) % 5.5;
+        a.tail.rotation.z = t < 0.7 ? Math.sin(t * 18) * 0.5 * (1 - t / 0.7) : 0;
+      }
+    }
+
     // farmer sway + lantern flicker
     this.guards.forEach((g, i) => {
       g.rig.rotation.z = Math.sin(time * 1.6 + g.phase) * 0.04;
@@ -529,7 +542,7 @@ export class Stage {
     if (this.sleepersA.length && (this.mode === 'play' || this.mode === 'anim') && now > this.nextSnore) {
       this.nextSnore = now + 3800 + Math.random() * 2500;
       const z = pick(this.sleepersA);
-      if (z) this.bubbles.say(z.obj, pick(LINES.snore), { ms: 1700, height: 0.55 });
+      if (z) this.bubbles.say(z.obj, pick(LINES.snore), { ms: 1700, height: 0.55, chatter: true });
     }
 
     if (this.demo && this.mode === 'play' && now >= this.nextDemoTick) {
@@ -547,17 +560,17 @@ export class Stage {
       this.nextGoatTalk = now + 7000 + Math.random() * 5000;
       const m = pick(this.munchersA);
       const hidden = this.hidersA.filter((_, i) => this.shown.hidden[i]);
-      if (m && this.shown.bales.length && Math.random() < 0.7) this.bubbles.say(m.obj, pick(LINES.goatEyes), { ms: 1800 });
-      else if (m && Math.random() < 0.5) this.bubbles.say(m.obj, pick(LINES.goatEyes), { ms: 1800 });
+      if (m && this.shown.bales.length && Math.random() < 0.7) this.bubbles.say(m.obj, pick(LINES.goatEyes), { ms: 1800, chatter: true });
+      else if (m && Math.random() < 0.5) this.bubbles.say(m.obj, pick(LINES.goatEyes), { ms: 1800, chatter: true });
       else if (hidden.length && Math.random() < 0.6) {
         const h = pick(hidden);
-        if (h) this.bubbles.say(h.obj, pick(LINES.goatHide), { ms: 1400, height: 0.7 });
+        if (h) this.bubbles.say(h.obj, pick(LINES.goatHide), { ms: 1400, height: 0.7, chatter: true });
       }
     }
 
     // Idle chatter
     if (this.mode === 'play' && !this.preview && now > this.nextIdle && now - this.lastInput > 6000) {
-      this.nextIdle = now + 8000 + Math.random() * 6000;
+      this.nextIdle = now + 14000 + Math.random() * 8000;
       this.idleChatter();
     }
   };
@@ -566,17 +579,17 @@ export class Stage {
     const options: (() => void)[] = [];
     this.guards.forEach((g, i) => {
       const kind = this.level.guards[i]?.kind;
-      options.push(() => this.bubbles.say(g.obj, pick(kind === 'dog' ? LINES.dogIdle : LINES.farmerIdle), { ms: 2000 }));
+      options.push(() => this.bubbles.say(g.obj, pick(kind === 'dog' ? LINES.dogIdle : LINES.farmerIdle), { ms: 2000, chatter: true }));
     });
     const s = this.shown;
     if (s.line.length > 0) {
       const idx = Math.floor(Math.random() * s.line.length);
       const pen = s.order[idx];
       const f = pen === undefined ? undefined : this.friends[pen];
-      if (f) options.push(() => this.bubbles.say(f.obj, pick(LINES.lineIdle), { ms: 1800 }));
+      if (f) options.push(() => this.bubbles.say(f.obj, pick(LINES.lineIdle), { ms: 1800, chatter: true }));
     }
     this.friends.forEach((f, i) => {
-      if (!s.freed[i]) options.push(() => this.bubbles.say(f.obj, pick(LINES.penned), { ms: 1600 }));
+      if (!s.freed[i]) options.push(() => this.bubbles.say(f.obj, pick(LINES.penned), { ms: 1600, chatter: true }));
     });
     pick(options)?.();
   }
@@ -691,13 +704,13 @@ export class Stage {
       return next.has(`${r.state.b[0] + (o[0] ?? 0)},${r.state.b[1] + (o[1] ?? 0)}`);
     });
     if (r.dropped) {
-      if (r.popped < 0 && Math.random() < 0.5) this.bubbles.say(this.bessie.obj, pick(LINES.haySet), { ms: 1400 });
+      if (r.popped < 0 && Math.random() < 0.4) this.bubbles.say(this.bessie.obj, pick(LINES.haySet), { ms: 1400, chatter: true });
     } else if (action === 'wait') {
       sfx.wait();
-      if (Math.random() < 0.35) this.bubbles.say(this.bessie.obj, pick(LINES.wait), { ms: 1200 });
+      if (Math.random() < 0.2) this.bubbles.say(this.bessie.obj, pick(LINES.wait), { ms: 1200, chatter: true });
     } else {
       sfx.step();
-      if (inGrass && Math.random() < 0.3) this.bubbles.say(this.bessie.obj, pick(LINES.grass), { ms: 1500 });
+      if (inGrass && Math.random() < 0.2) this.bubbles.say(this.bessie.obj, pick(LINES.grass), { ms: 1500, chatter: true });
     }
     this.twistReactions(cur, r.state, r.pushed);
     if (r.freedNow >= 0) {
@@ -757,7 +770,7 @@ export class Stage {
       if (goat) {
         this.faceToward(goat, p);
         this.lastGoat = goat.obj;
-        window.setTimeout(() => !this.disposed && this.bubbles.say(goat.obj, pick(LINES.goatBurp), { ms: 1600 }), 260);
+        window.setTimeout(() => !this.disposed && this.bubbles.say(goat.obj, pick(LINES.goatBurp), { ms: 1600, chatter: true }), 260);
       }
       sfx.munch();
       if (obj) {
@@ -872,7 +885,7 @@ export class Stage {
     L.guards.forEach((g, i) => {
       const a = this.guards[i];
       if (a && g.flicker && lanternOn(g, prev.t) && !lanternOn(g, next.t) && Math.random() < 0.6) {
-        this.bubbles.say(a.obj, pick(LINES.flickerOff), { ms: 1500 });
+        this.bubbles.say(a.obj, pick(LINES.flickerOff), { ms: 1500, chatter: true });
       }
     });
     // The sneeze build-up: sniff, then "Ah... ah..." (earshot shown), then ACHOO.
@@ -886,7 +899,7 @@ export class Stage {
         sfx.sneeze();
         this.bubbles.say(f.obj, pick(LINES.achoo), { ms: 1300, kind: 'shout', height: 0.95 });
         const nearest = L.guards.some((g) => manhattan(guardAt(g, next.t).pos, at) <= SNEEZE_RANGE + 1);
-        if (!nearest && Math.random() < 0.5) this.bubbles.say(this.bessie.obj, 'Bless you. Quietly.', { ms: 1600 });
+        if (!nearest && Math.random() < 0.5) this.bubbles.say(this.bessie.obj, 'Bless you. Quietly.', { ms: 1600, chatter: true });
       } else if (left === 1) {
         this.bubbles.say(f.obj, pick(LINES.aboutToSneeze), { ms: 1500, height: 0.95 });
       } else if (left === 2) {
@@ -1026,7 +1039,7 @@ export class Stage {
       this.bessie.rig.rotation.x = -0.45;
       window.setTimeout(() => {
         if (this.disposed) return;
-        this.bubbles.say(this.bessie.obj, pick(LINES.statue), { ms: 3500, height: 1.1 });
+        this.bubbles.say(this.bessie.obj, pick(LINES.statue), { ms: 3000, height: 1.1, chatter: true });
       }, 1100);
       window.setTimeout(() => !this.disposed && this.events.onCaught(c), 1500);
     }, STEP_MS + HIT_STOP_MS);
@@ -1039,17 +1052,26 @@ export class Stage {
       this.fx.confetti(this.bessie.obj.position);
       this.world.addTrauma(0.3);
       this.bubbles.say(this.bessie.obj, pick(LINES.win), { ms: 2500 });
-      const t0 = performance.now();
-      const cows = [this.bessie, ...this.shown.order.map((p) => this.friends[p])];
-      const tick = () => {
-        const t = (performance.now() - t0) / 1000;
-        cows.forEach((a, i) => {
-          if (a) a.lift = Math.abs(Math.sin(t * 9 + i * 0.8)) * 0.18 * Math.max(0, 1 - t / 1.6);
-        });
-        if (t < 1.6 && !this.disposed) requestAnimationFrame(tick);
-      };
-      tick();
-      window.setTimeout(() => !this.disposed && this.events.onWin([...this.moves]), 1100);
+      const L = this.level;
+      const [er, ec] = L.exit;
+      // Out through the gate: away from the board edge the gate sits on.
+      const out: RC = er === 0 ? [-1, 0] : er === L.rows - 1 ? [1, 0] : ec === 0 ? [0, -1] : [0, 1];
+      const gate = this.board.toWorld(L.exit);
+      const beyond = this.board.toWorld([er + out[0] * 1.3, ec + out[1] * 1.3]);
+      const face = angleFor(out[0], out[1]);
+      const cows = [this.bessie, ...this.shown.order.map((p) => this.friends[p])].filter((a): a is Actor => !!a);
+      cows.forEach((a, i) => {
+        window.setTimeout(() => {
+          if (this.disposed) return;
+          if (i > 0) this.moveActor(a, gate, { hop: 0.2, dur: 230, face });
+          window.setTimeout(() => {
+            if (this.disposed) return;
+            this.moveActor(a, beyond, { hop: 0.24, dur: 280, face });
+            if (i === 0) sfx.step();
+          }, i > 0 ? 240 : 0);
+        }, 250 + i * 260);
+      });
+      window.setTimeout(() => !this.disposed && this.events.onWin([...this.moves]), Math.max(1300, 900 + cows.length * 260));
     }, STEP_MS);
   }
 
@@ -1128,7 +1150,7 @@ export class Stage {
     this.history.pop();
     this.moves.pop();
     sfx.undo();
-    if (Math.random() < 0.3) this.bubbles.say(this.bessie.obj, pick(LINES.undo), { ms: 1300 });
+    if (Math.random() < 0.15) this.bubbles.say(this.bessie.obj, pick(LINES.undo), { ms: 1300, chatter: true });
     this.showState(this.history[this.history.length - 1]!, true);
     return true;
   }

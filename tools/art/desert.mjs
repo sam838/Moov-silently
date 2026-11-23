@@ -20,7 +20,7 @@ const strata = (p) => {
 };
 const sandTop = (p) => {
   p.fill(SAND.sand);
-  p.noise([SAND.sand2, SAND.sand3], 0.3);
+  p.blob(6 + p.rnd() * (p.w - 12), 6 + p.rnd() * (p.h - 12), 4, 3, SAND.sand2);
   // wind ripples: wavy darker lines across the tile
   for (let y0 = 4; y0 < p.h; y0 += 8) {
     for (let x = 0; x < p.w; x++) {
@@ -46,7 +46,7 @@ const sandPath = {
     if (p.f === 'down') { p.fill(SAND.rockDark); return; }
     if (p.side) { strata(p); return; }
     p.fill(SAND.clay);
-    p.noise([SAND.clay2, SAND.clay3], 0.35);
+    for (const x of [5, p.w - 6]) p.col(x, SAND.clay2, 0.7);
     for (const x of [0, 1, p.w - 2, p.w - 1]) p.col(x, SAND.sand, x === 0 || x === p.w - 1 ? 1 : 0.6);
     const hoof = (x, y) => { p.rect(x, y, 1, 2, SAND.hoof); p.rect(x + 2, y, 1, 2, SAND.hoof); };
     hoof(9, 5); hoof(17, 13); hoof(10, 21);
@@ -135,7 +135,7 @@ const AD = H({
 });
 const adobe = (p) => {
   p.fill(AD.mud);
-  p.noise([AD.mud2, AD.mud3], 0.25);
+  p.bevel(AD.mud3, null);
   if (!p.side) return;
   p.bottom(2, AD.splash, 0.8);
   for (let i = 0; i < 3; i++) { // a few hairline cracks
@@ -183,7 +183,7 @@ const ranch = {
 
 // Windmill water pump. The "rotor" group turns in the game (pivot = the hub).
 const WP = H({ steel: '#6f7a86', dark: '#4e5862', light: '#9aa5b0', blade: '#c9ced4', bladeDark: '#9aa1a8', vane: '#b8322a', vaneDark: '#8a2620', ink: '#f3efe0' });
-const steel = (p) => { p.fill(WP.steel); p.noise([WP.dark], 0.15); if (p.side) p.col(0, WP.light, 0.6); };
+const steel = (p) => { p.fill(WP.steel); if (p.side) p.col(0, WP.light, 0.6); };
 const HUB = [0, 38, 3];
 const windpump = {
   name: 'windpump', seed: 215,

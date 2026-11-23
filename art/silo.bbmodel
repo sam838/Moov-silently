@@ -102,7 +102,7 @@
     }
    },
    "type": "cube",
-   "uuid": "a26e7957-4e30-45cb-a360-2380e9fe3f96"
+   "uuid": "ebbc8fca-52a4-49a2-889f-7c8ce758a54b"
   },
   {
    "name": "tank_a",
@@ -186,7 +186,7 @@
     }
    },
    "type": "cube",
-   "uuid": "f629a088-66c1-4a54-ac85-15814520bdf2"
+   "uuid": "6d3ead40-f9ee-4f60-b4b9-6baa3757845e"
   },
   {
    "name": "tank_b",
@@ -275,7 +275,7 @@
     }
    },
    "type": "cube",
-   "uuid": "7688de73-611c-4115-b543-43663c89ae93"
+   "uuid": "b7b84ca0-f4bc-45d9-8770-37a86f35e214"
   },
   {
    "name": "roof_a",
@@ -359,7 +359,7 @@
     }
    },
    "type": "cube",
-   "uuid": "4afedbe9-1ed9-4a63-a2d9-dcc81e158207"
+   "uuid": "341b5b1c-d937-4605-854b-d308a33c98ad"
   },
   {
    "name": "roof_b",
@@ -448,7 +448,7 @@
     }
    },
    "type": "cube",
-   "uuid": "35973986-eab8-4b40-ad07-df3ca876201f"
+   "uuid": "87df906c-8f60-43eb-971f-0b67a181f04b"
   },
   {
    "name": "roof_c",
@@ -537,7 +537,7 @@
     }
    },
    "type": "cube",
-   "uuid": "f6ec507b-3d33-4f4d-ab1e-b3d56092cab9"
+   "uuid": "6b60f218-9488-411d-9fb6-4cd5765b2199"
   },
   {
    "name": "cap",
@@ -621,7 +621,7 @@
     }
    },
    "type": "cube",
-   "uuid": "4566a5bb-611f-435a-9f16-1e1054bfe9bd"
+   "uuid": "3fcf5d19-ea8f-4951-b32a-870f2386d3ae"
   },
   {
    "name": "rail_l",
@@ -705,7 +705,7 @@
     }
    },
    "type": "cube",
-   "uuid": "b23c3366-b10a-4c58-8ff4-4d7013f47413"
+   "uuid": "961417b9-3618-4d28-8ab3-4d15a39901b6"
   },
   {
    "name": "rail_r",
@@ -789,7 +789,7 @@
     }
    },
    "type": "cube",
-   "uuid": "fec2f837-bef9-4f83-8c8f-b44d511d39d0"
+   "uuid": "88f8bf0e-68cc-4530-8937-091cca4ae66b"
   },
   {
    "name": "rung_0",
@@ -873,7 +873,7 @@
     }
    },
    "type": "cube",
-   "uuid": "39fa2fc4-3b6c-4192-af31-2cc35f6eb620"
+   "uuid": "95543ae4-e9b9-4d3c-afa7-f8209ea10435"
   },
   {
    "name": "rung_1",
@@ -957,7 +957,7 @@
     }
    },
    "type": "cube",
-   "uuid": "56c78f9b-8302-4abb-b080-74b8676b224c"
+   "uuid": "6b67b793-c82a-4313-a48a-ce2300332e45"
   },
   {
    "name": "rung_2",
@@ -1041,7 +1041,7 @@
     }
    },
    "type": "cube",
-   "uuid": "01f0958d-1ff2-4a2a-8db2-107548a2fecd"
+   "uuid": "611ace56-3be5-4cd9-957e-d6f3df3853dd"
   },
   {
    "name": "rung_3",
@@ -1125,7 +1125,7 @@
     }
    },
    "type": "cube",
-   "uuid": "89455f16-8d12-45dc-afe6-da03f74903b8"
+   "uuid": "ff9ef72b-51f7-4ae3-92fd-ae90d320b15f"
   },
   {
    "name": "rung_4",
@@ -1209,7 +1209,7 @@
     }
    },
    "type": "cube",
-   "uuid": "5c1f45d8-8a9b-4556-b0cf-1d142834cdec"
+   "uuid": "389f0953-010b-4613-b2cf-a037dd9d18e7"
   },
   {
    "name": "rung_5",
@@ -1293,7 +1293,7 @@
     }
    },
    "type": "cube",
-   "uuid": "b905c473-ddae-4ab2-8e78-61d332f06fd6"
+   "uuid": "eb2c4453-3149-4afc-b0aa-2d9f449aab52"
   },
   {
    "name": "rung_6",
@@ -1377,7 +1377,7 @@
     }
    },
    "type": "cube",
-   "uuid": "8fc5bfd3-47d4-4f3b-8cc3-273a8a80fea4"
+   "uuid": "d22607da-19fb-4984-b882-00f686885d42"
   },
   {
    "name": "rung_7",
@@ -1461,7 +1461,7 @@
     }
    },
    "type": "cube",
-   "uuid": "0d526869-5023-4d40-a24a-be8133f7eb3b"
+   "uuid": "d4f2c827-60ae-4fb9-b740-e8a595ff8b9a"
   },
   {
    "name": "rung_8",
@@ -1545,7 +1545,7 @@
     }
    },
    "type": "cube",
-   "uuid": "dc5d5a36-4fa7-4f72-a255-37b58356c07e"
+   "uuid": "227ce06c-f39f-47c0-9c7f-e191cf6327d5"
   },
   {
    "name": "rung_9",
@@ -1629,29 +1629,29 @@
     }
    },
    "type": "cube",
-   "uuid": "80099b97-70cf-4758-ba44-f3b8beadee93"
+   "uuid": "80d1fd26-99db-4e24-a76e-2ac02cb59ef6"
   }
  ],
  "outliner": [
-  "a26e7957-4e30-45cb-a360-2380e9fe3f96",
-  "f629a088-66c1-4a54-ac85-15814520bdf2",
-  "7688de73-611c-4115-b543-43663c89ae93",
-  "4afedbe9-1ed9-4a63-a2d9-dcc81e158207",
-  "35973986-eab8-4b40-ad07-df3ca876201f",
-  "f6ec507b-3d33-4f4d-ab1e-b3d56092cab9",
-  "4566a5bb-611f-435a-9f16-1e1054bfe9bd",
-  "b23c3366-b10a-4c58-8ff4-4d7013f47413",
-  "fec2f837-bef9-4f83-8c8f-b44d511d39d0",
-  "39fa2fc4-3b6c-4192-af31-2cc35f6eb620",
-  "56c78f9b-8302-4abb-b080-74b8676b224c",
-  "01f0958d-1ff2-4a2a-8db2-107548a2fecd",
-  "89455f16-8d12-45dc-afe6-da03f74903b8",
-  "5c1f45d8-8a9b-4556-b0cf-1d142834cdec",
-  "b905c473-ddae-4ab2-8e78-61d332f06fd6",
-  "8fc5bfd3-47d4-4f3b-8cc3-273a8a80fea4",
-  "0d526869-5023-4d40-a24a-be8133f7eb3b",
-  "dc5d5a36-4fa7-4f72-a255-37b58356c07e",
-  "80099b97-70cf-4758-ba44-f3b8beadee93"
+  "ebbc8fca-52a4-49a2-889f-7c8ce758a54b",
+  "6d3ead40-f9ee-4f60-b4b9-6baa3757845e",
+  "b7b84ca0-f4bc-45d9-8770-37a86f35e214",
+  "341b5b1c-d937-4605-854b-d308a33c98ad",
+  "87df906c-8f60-43eb-971f-0b67a181f04b",
+  "6b60f218-9488-411d-9fb6-4cd5765b2199",
+  "3fcf5d19-ea8f-4951-b32a-870f2386d3ae",
+  "961417b9-3618-4d28-8ab3-4d15a39901b6",
+  "88f8bf0e-68cc-4530-8937-091cca4ae66b",
+  "95543ae4-e9b9-4d3c-afa7-f8209ea10435",
+  "6b67b793-c82a-4313-a48a-ce2300332e45",
+  "611ace56-3be5-4cd9-957e-d6f3df3853dd",
+  "ff9ef72b-51f7-4ae3-92fd-ae90d320b15f",
+  "389f0953-010b-4613-b2cf-a037dd9d18e7",
+  "eb2c4453-3149-4afc-b0aa-2d9f449aab52",
+  "d22607da-19fb-4984-b882-00f686885d42",
+  "d4f2c827-60ae-4fb9-b740-e8a595ff8b9a",
+  "227ce06c-f39f-47c0-9c7f-e191cf6327d5",
+  "80d1fd26-99db-4e24-a76e-2ac02cb59ef6"
  ],
  "textures": [
   {
@@ -1677,7 +1677,7 @@
    "visible": true,
    "internal": true,
    "saved": false,
-   "uuid": "9dde6036-1a6c-4440-b237-ce5606903ad8",
+   "uuid": "9d2a1ab9-ce71-4fd8-96fb-7167da848546",
    "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAEtklEQVR42u2dsY7UMBCG97ko6CipKJCuoaADCVp09CDR0FDxALwALTWvBQqSdWbOHs84dmI73ydZe7fneLP275nxxMndfv76/efr9x/mcsX6nmO89Z8+e66Wd29e/ysvXzz8nCtbnbjezcIMHf7l7kmy7vb+7AKzCEAOrCaGKgF4FT7zjBvt/EsCCAMav+YEIEViFsD7+0/mUlPfc0xN/RnPZ7Ne26vVBdQUswByJnZkExrOuecMDS6mp4WxugA5y1NWQL53SgwgxTRrUBcL7GwB5Ey8Fg+4XEBvn9vbR7dsPyXgEQSQG/AQE8gYoasArhYEasekBONxqV4LYJn53V3AaDPaumwccdXgWQVoK4CUSFwW4IioO0S+Z0fpZ9TPffeaGCCXFxgiCGxdP57NqZk9u4vZkwksWYMuMYDHvx3V4aG+5dxmcwFWf39IDFCber1SZi/Ut04UbyrYkxF0C6DXDNo7oKWgbjQBeCxlTSq4SxA48wwdUQA9loHdUsG9VwHWiNjSvjzWG3WPtmooCeDWm5zCUyZMiwFyJs+Tdl0pBmhlAQ4RQOsOCQN6xMWUERNZLV3AkAJgR9BiFoCovq79XGLK852XEkCrTF3tgFqXsTPtCDpEAL13BHnrW64ZjLzjyFP/EjHATPsBWuw4mi4IHP3y7syrhpJbmsYC7JkR27HW1OisUb3cQtYqFTxlHmDPDpnWA9Rij+KZqWDyAI3re65o1iayWAVURN0h8h9pn38sgF47mpazAN5dtTNsIycVrAxoyb/37MAjTHTv+w6GWQbWROkzZt4IAifIA8x+34EnNX26AOQaPf49tSM392rJG4S2c3sN4gg9rivry3NMWaXU97JcnJLHxXkMbYdyfP6alZRtDGEBQnQbR7mpiDd8wfBlPVG3HNC4pNqX55E7Rxl1584tdXwu8o/bkP1j6SNZR/vs29loNxeUdp16TO9WPMu7rfRu/9XbD8ny8fO3/16tf5N1tGJpx1pKbVQLoLQPfVUBeDq8JIRQ4t/l36wikPUsQjULwHPHyVUFUOro0uB4Zr2su8dSFAVgHfAVBWDt4Jq/52astAZe9+EVqssCpO4/l3enrhQD5AZBM/OeOCA10DmXYHU32nupdlQB1Nx0eAUXkOvkkt/NDbxmDTyuo0aYRQFoIshZhJUswF7zr1mPPSsEz+dpx7hiAM8z6VaLAfb6X48593xmqNM1D1Bz+/EqLsBiAWrX9t7ZXB3MtRKAdiuytA6rBoEtki97XYV7Pd86E1ia/dvPswsg5T9b+OheojrUBVieRjW7AG7wsArIPXRo94MIYWxKjyDT3qf3FrMAlrW/+wkUMDbWNWsu7ZgLorQot5QDrwmiahM6vfLxoZ2UBdXS7dZ8TOmZgdUC8CQxWl60sCRRPImUWhF5J0GpndJKyvtfQJo+Im7DGzlTFltp7NkPYDVpqfa0XLZ2oSWXbbNc1fNYiNJevRXKIwGUtoBZnlFnFctoM1Wa98sEgVdQ+qkzDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANbgL3yOW8sSPhlqAAAAAElFTkSuQmCC"
   }
  ]
