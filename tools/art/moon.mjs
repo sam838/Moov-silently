@@ -213,4 +213,49 @@ const rover = {
   ],
 };
 
-export const moonModels = [moonTile, moonPath, moonmoss, moontuft, spire, cheese, craterRing, lander, rocket, dome, solar, rover];
+// The Moon's fence: a laser fence. Metal pylons with lit tips, two glowing beams between them.
+const LZ = H({ steel: '#8a9099', steelDark: '#5e646d', steelLit: '#b4bac2', beam: '#5fe0d0', beamHot: '#c8fff8', tip: '#ff6b5b' });
+const pylon = (p) => { p.fill(LZ.steel); if (p.side) { p.col(0, LZ.steelLit); p.col(p.w - 1, LZ.steelDark); for (let y = 3; y < p.h; y += 5) p.row(y, LZ.steelDark); } };
+const fenceMoon = {
+  name: 'fence_moon', seed: 323,
+  root: [
+    c('base_l', [-8, 0, -1.25], [2.5, 1, 2.5], (p) => { p.fill(LZ.steelDark); }),
+    c('base_r', [5.5, 0, -1.25], [2.5, 1, 2.5], (p) => { p.fill(LZ.steelDark); }),
+    c('pylon_l', [-7.5, 1, -0.75], [1.5, 8, 1.5], pylon),
+    c('pylon_r', [6, 1, -0.75], [1.5, 8, 1.5], pylon),
+    g('glow', [0, 5, 0], [
+      c('beam_low', [-6, 3, -0.25], [12, 0.5, 0.5], (p) => { p.fill(LZ.beam); p.row(0, LZ.beamHot); }),
+      c('beam_high', [-6, 6.5, -0.25], [12, 0.5, 0.5], (p) => { p.fill(LZ.beam); p.row(0, LZ.beamHot); }),
+      c('tip_l', [-7.5, 9, -0.75], [1.5, 0.75, 1.5], (p) => p.fill(LZ.tip)),
+      c('tip_r', [6, 9, -0.75], [1.5, 0.75, 1.5], (p) => p.fill(LZ.tip)),
+    ]),
+  ],
+};
+
+// The farmer's ride on the Moon: a little flying saucer (origin = the deck he stands on).
+// "ufo_lights" spins in the game; the rim lights and the beam underneath glow.
+const UF = H({ hull: '#b8c0cc', hullDark: '#7a8492', hullLit: '#dde3ea', rim: '#3fbfb0', seam: '#1f7f76', teal: '#7ff0e0', red: '#ff6b5b', gold: '#ffe08a', beam: '#c8fff4' });
+const saucerHull = (p) => { p.fill(UF.hull); if (p.side) { p.top(1, UF.hullLit); p.bottom(1, UF.hullDark); } if (p.f === 'down') p.fill(UF.hullDark); };
+const LIGHTS = [UF.teal, UF.red, UF.gold, UF.teal, UF.red, UF.gold, UF.teal, UF.red];
+const ufo = {
+  name: 'ufo', seed: 325,
+  root: [
+    c('deck', [-4.5, -0.5, -4.5], [9, 0.5, 9], (p) => { p.fill(UF.hullLit); if (p.f === 'up') { for (let x = 1; x < p.w; x += 4) p.col(x, UF.hull); } }),
+    c('dome_a', [-6, -2.5, -6], [12, 2, 12], saucerHull),
+    c('dome_b', [-6, -2.5, -6], [12, 2, 12], saucerHull, { rot: [0, 45, 0] }),
+    c('rim_a', [-7.5, -3.25, -7.5], [15, 0.75, 15], (p) => { p.fill(UF.rim); if (p.side) p.row(0, UF.seam); }),
+    c('rim_b', [-7.5, -3.25, -7.5], [15, 0.75, 15], (p) => { p.fill(UF.rim); if (p.side) p.row(0, UF.seam); }, { rot: [0, 45, 0] }),
+    c('belly_a', [-4, -4.75, -4], [8, 1.5, 8], saucerHull),
+    c('belly_b', [-4, -4.75, -4], [8, 1.5, 8], saucerHull, { rot: [0, 45, 0] }),
+    g('glow', [0, -3, 0], [
+      g('ufo_lights', [0, -2.9, 0], LIGHTS.map((col, i) => {
+        const a = (i / LIGHTS.length) * Math.PI * 2;
+        const x = Math.cos(a) * 7.6, z = Math.sin(a) * 7.6;
+        return c(`light_${i}`, [x - 0.8, -3.6, z - 0.8], [1.6, 1.4, 1.6], (p) => p.fill(col));
+      })),
+      c('beam', [-2.5, -5.25, -2.5], [5, 0.5, 5], (p) => { p.fill(UF.beam); p.bevel(null, UF.teal); }),
+    ]),
+  ],
+};
+
+export const moonModels = [moonTile, moonPath, moonmoss, moontuft, spire, cheese, craterRing, lander, rocket, dome, solar, rover, fenceMoon, ufo];

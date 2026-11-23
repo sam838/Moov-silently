@@ -216,4 +216,23 @@ const windpump = {
   ],
 };
 
-export const desertModels = [sandTile, sandPath, sagebrush, drytuft, saguaro, pricklypear, mesa, ranch, windpump];
+// The desert's fence: a low adobe mud-brick wall with a wooden cap and one squat pillar.
+const fenceDesert = {
+  name: 'fence_desert', seed: 217,
+  root: [
+    c('wall', [-8, 0, -1.25], [16, 5, 2.5], (p) => {
+      p.fill(AD.mud);
+      if (!p.side) return;
+      // staggered bricks
+      for (let y = 0; y < p.h; y += 3) {
+        p.row(y, AD.mud2);
+        for (let x = (y / 3) % 2 ? 2 : 5; x < p.w; x += 6) for (let k = 1; k < 3; k++) p.set(x, y + k, AD.mud2);
+      }
+      p.bottom(1, AD.splash);
+    }),
+    c('cap', [-8.25, 5, -1.5], [16.5, 0.75, 3], (p) => { p.grain(AD.wood, AD.woodDark, AD.woodLight); }),
+    c('pillar', [-1, 0, -1.75], [2.5, 6.75, 3.5], (p) => { p.fill(AD.mud3); p.bevel(null, AD.splash); if (p.f === 'up') p.fill(AD.mud); }),
+  ],
+};
+
+export const desertModels = [sandTile, sandPath, sagebrush, drytuft, saguaro, pricklypear, mesa, ranch, windpump, fenceDesert];

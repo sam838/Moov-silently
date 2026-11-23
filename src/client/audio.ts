@@ -133,6 +133,29 @@ export const sfx = {
     tone(110, 0.12, { type: 'square', vol: 0.08, slideTo: 70 });
     noise(0.06, { vol: 0.1, freq: 300 });
   },
+  /** Cartoon catch gags: a splat, a slide whistle, a ghostly "wooo", a puff. */
+  gag(kind: 'pancake' | 'spin' | 'ghost' | 'poof'): void {
+    if (kind === 'pancake') {
+      noise(0.12, { vol: 0.22, freq: 260 });
+      tone(180, 0.18, { type: 'square', vol: 0.06, slideTo: 60 });
+    } else if (kind === 'spin') {
+      tone(500, 0.45, { type: 'sine', vol: 0.09, slideTo: 1400 });
+      tone(1400, 0.5, { type: 'sine', vol: 0.08, slideTo: 300, delay: 0.45 });
+      noise(0.08, { vol: 0.14, freq: 400, delay: 0.95 });
+    } else if (kind === 'ghost') {
+      tone(620, 0.9, { type: 'sine', vol: 0.07, slideTo: 380, attack: 0.15 });
+      tone(930, 0.9, { type: 'sine', vol: 0.03, slideTo: 570, attack: 0.15 });
+    } else {
+      noise(0.35, { vol: 0.2, freq: 900, q: 0.6 });
+      tone(900, 0.12, { type: 'triangle', vol: 0.05, slideTo: 1800 });
+    }
+  },
+  /** The farmer's camera: a click-clack and a little flash whine. */
+  shutter(): void {
+    noise(0.03, { vol: 0.16, freq: 2400 });
+    noise(0.04, { vol: 0.12, freq: 1600, delay: 0.07 });
+    tone(2400, 0.25, { type: 'sine', vol: 0.025, slideTo: 3600, delay: 0.02 });
+  },
   undo(): void {
     tone(660, 0.08, { type: 'triangle', vol: 0.06, slideTo: 440 });
   },

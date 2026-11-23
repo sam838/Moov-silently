@@ -3,7 +3,7 @@ import type { FarmEntry, FarmPlay, InitResponse, LeaderboardResponse, StageProgr
 import { FARM_SOLVE_LIMIT, farmLevel, randomFarmName, type FarmDraft } from '../shared/farms';
 import { makeLevel, starsFor } from '../shared/logic';
 import { search, solve } from '../shared/solver';
-import type { Caught, Dir, LevelDef, Place, Twist } from '../shared/types';
+import { isPlace, type Caught, type Dir, type LevelDef, type Place, type Twist } from '../shared/types';
 import { formatTime } from '../shared/time';
 import {
   fetchInit,
@@ -18,7 +18,7 @@ import {
 import { loadModels } from './actors/assets';
 import { Editor } from './editor';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
-import { Stage, type TurnInfo } from './play';
+import { Stage, type GagKind, type TurnInfo } from './play';
 import { PLACE_LABELS, PLACE_NAMES } from './scene/places';
 import { createWorld } from './scene/world';
 import { createBubbles } from './ui/bubbles';
@@ -301,7 +301,7 @@ function showBackdrop(stageIndex: number, intro: boolean) {
         def,
         { onTurn: () => undefined, onCaught: () => undefined, onWin: () => undefined, onChange: () => undefined },
         init.excuse,
-        { demo: true, intro, place: init.place }
+        { demo: true, intro, place: scenePlace(init.place) }
       )
     : null;
   world.setDrift(true);
@@ -335,13 +335,14 @@ function showStart() {
   menu.innerHTML = `
     <header class="menu-title">
       <h1 class="logo" aria-label="Moo-ve Quietly"><span>Moo-ve</span><span>Quietly</span></h1>
-      <p class="night">Night ${init.day}, ${esc(dateLabel())}${init.place === 'farm' ? '' : `, ${esc(PLACE_NAMES[init.place])}`}</p>
+      <p class="night">Night ${init.day}, ${esc(dateLabel())}${scenePlace(init.place) === 'farm' ? '' : `, ${esc(PLACE_NAMES[scenePlace(init.place)])}`}</p>
     </header>
     <section class="menu-panel" aria-label="Tonight's farm">
       <p class="mission">${esc(listNames(friends))} ${friends.length > 1 ? 'are' : 'is'} locked up. Get ${friends.length > 1 ? 'them' : 'her'} out. Quietly.</p>
       <p class="plans">The farmer's plans for tomorrow: <b>${esc(init.excuse)}</b>. Not on our watch.</p>
       ${tonightsTwist ? `<p class="twist">Tonight's twist: <b>${esc(tonightsTwist.name)}</b>. ${esc(tonightsTwist.rule)}</p>` : ''}
       <ol class="stage-row">${stages}</ol>
+      ${scenePickHtml(init.place)}
       ${status.length ? `<p class="status">${status.join('')}</p>` : ''}
       <button class="btn primary big" id="go">${esc(label)}</button>
       ${allDone ? "<button class=\"btn ghost\" id=\"results\">See tonight's results</button>" : ''}
@@ -354,6 +355,7 @@ function showStart() {
   on(menu, '#go', () => startStage(next));
   on(menu, '#results', () => void showDayCard());
   on(menu, '#build', openEditor);
+  mountScenePick();
   mountTopFarms();
   if (topFarmsList === null && !offline) void loadTopFarms();
   showBackdrop(next, firstMenu);
@@ -404,7 +406,7 @@ function startStage(i: number) {
       },
     },
     init.excuse,
-    { place: init.place }
+    { place: scenePlace(init.place) }
   );
   updateHud();
   updateSafeArea();
@@ -457,51 +459,63 @@ const SLEPT_THROUGH = [
 ];
 const sleptThrough = (n: number): string => SLEPT_THROUGH[n % SLEPT_THROUGH.length] ?? 'Saw nothing. Slept great.';
 
-const LOG_ENTRIES = {
-  farmer: [
-    'Spotted a cow in my lantern light. She was standing very still, like a statue. Suspicious.',
-    'Cow on the path. At night. Walking on tiptoe. Writing this down.',
-  ],
-  follower: [
-    'Saw a whole line of cows. The one at the back was not even trying to hide.',
-    'Counted the cows twice tonight. Got a different number. Investigating.',
-  ],
-  dog: ['Rex barked at the hay bales. Probably nothing. It was a cow.', 'Rex found a cow. Rex is a good boy.'],
+/** The farmer's log is two parts: how the cow got found, then what he saw her do (the gag that played). */
+const LOG_FOUND = {
+  farmer: ['Spotted a cow in my lantern light.', 'Cow on the path. At night. On tiptoe.'],
+  follower: ['Saw a whole line of cows. The one at the back was not even hiding.', 'Counted the cows twice. Got a different number.'],
+  dog: ['Rex barked at the hay. It was a cow.', 'Rex found a cow. Good boy, Rex.'],
   bump: ['Walked straight into a cow. We both said sorry.', 'Bumped into a cow in the dark. She said moo. I said moo back.'],
-  sleeper: [
-    'Rex was having a lovely nap. Then a cow stopped right next to his nose.',
-    'Woke up to Rex barking at a cow. Rex is grumpy when he wakes up.',
+  sleeper: ['Rex was having a lovely nap. Then a cow stopped right next to his nose.', 'Rex woke up grumpy and barked at a cow.'],
+  sneeze: ["Heard a sneeze by the hay. Cows don't sneeze. Do they?", 'Somebody sneezed. I said bless you. Then I saw the cow.'],
+  goat: ['The goat yelled and pointed at a cow. Extra oats for him.', 'A hay bale bleated at me. Behind it: a cow.'],
+};
+const LOG_GAG: Record<GagKind, string[]> = {
+  pancake: [
+    'She went flat as a pancake. Rolled her up like a rug.',
+    'She got such a fright she went completely flat. Is that normal?',
   ],
-  sneeze: [
-    "Heard a sneeze by the hay. Cows don't sneeze. Do they?",
-    'Somebody sneezed. I said bless you. Then I saw the cows.',
+  spin: [
+    'She spun round and round, then fell over. Very dizzy cow.',
+    'She did a perfect pirouette and lay down. Ten out of ten.',
   ],
-  goat: [
-    'The goat yelled and pointed at a cow. Good goat. Extra oats tomorrow.',
-    'A hay bale bleated at me. Then I saw the cow behind it. Long night.',
-    'The goat ate a hay bale I never put there. Behind it: a cow.',
+  ghost: [
+    'She fainted, and a see-through cow with a halo floated out of her. Not sleeping tonight.',
+    'Then a second cow floated up, glowing. I am locking my door.',
   ],
-} as const;
+  poof: [
+    'Then: poof. Gone. Only her eyes stayed, blinking at me.',
+    'She vanished in a puff of smoke. The eyes are still out there.',
+  ],
+};
+/** Before a gag has picked (it always has by the time the card shows, but just in case). */
+const LOG_PLAIN = ['She was standing very still, like a statue. Suspicious.', 'Writing this down.'];
 
 function showCaught(c: Caught) {
   setPlayUi(true);
-  // The farmer's evidence: a photo of the moment, taped into his notebook.
-  const photo = world.snapshot(stage?.bessieObj ?? null);
-  const pool = c.goat
-    ? LOG_ENTRIES.goat
+  // The farmer's evidence: a photo of the moment (the camera has pushed in on her), with a flash.
+  const photo = world.snapshot(stage?.caughtObj ?? null);
+  sfx.shutter();
+  document.body.classList.remove('flash');
+  void document.body.offsetWidth;
+  document.body.classList.add('flash');
+  window.setTimeout(() => document.body.classList.remove('flash'), 600);
+  const found = c.goat
+    ? LOG_FOUND.goat
     : c.by === 'dog'
-      ? LOG_ENTRIES.dog
+      ? LOG_FOUND.dog
       : c.by === 'bump'
-        ? LOG_ENTRIES.bump
+        ? LOG_FOUND.bump
         : c.by === 'sleeper'
-          ? LOG_ENTRIES.sleeper
+          ? LOG_FOUND.sleeper
           : c.by === 'sneeze'
-            ? LOG_ENTRIES.sneeze
+            ? LOG_FOUND.sneeze
             : c.cow > 0
-              ? LOG_ENTRIES.follower
-              : LOG_ENTRIES.farmer;
+              ? LOG_FOUND.follower
+              : LOG_FOUND.farmer;
+  const gag = stage?.caughtGag ?? null;
+  const saw = gag ? LOG_GAG[gag] : LOG_PLAIN;
   const moves = stage?.moveCount ?? 0;
-  const entry = pool[moves % pool.length] ?? pool[0];
+  const entry = `${found[moves % found.length] ?? found[0] ?? ''} ${saw[(moves >> 1) % saw.length] ?? saw[0] ?? ''}`;
   const minutes = String(10 + ((moves * 3) % 50)).padStart(2, '0');
   hintOnce('caught', 'Caught is fine. Undo is free, as often as you like.');
   showCard(
@@ -892,14 +906,16 @@ function showFarmMenu(fp: FarmPlay) {
       <p class="mission">${nameList(f.friends)} ${f.friends.length > 1 ? 'are' : 'is'} locked up on u/${esc(f.author)}'s farm. Par is ${f.par} moves.</p>
       ${fp.best !== null ? `<p class="status"><span>Your best: ${fp.best} moves${fp.rank ? `, #${fp.rank}` : ''}</span></p>` : ''}
       ${boardHtml(fp.top, fp.players, fp.rank)}
+      ${scenePickHtml(f.place)}
       <button class="btn primary big" id="go">${fp.best !== null ? 'Play again' : 'Start sneaking'}</button>
       <button class="btn ghost" id="build">Build your own farm</button>
       ${offline ? "<p class=\"fine\">Playing offline. Scores won't be saved.</p>" : ''}
     </section>`;
   menu.classList.remove('hidden');
   menu.querySelector<HTMLButtonElement>('#go')?.focus({ preventScroll: true });
-  on(menu, '#go', () => startSolo({ def: farmLevel(f, f.id, f.par), par: f.par, place: f.place, kind: 'farm' }));
+  on(menu, '#go', () => startSolo({ def: farmLevel(f, f.id, f.par), par: f.par, place: scenePlace(f.place), kind: 'farm' }));
   on(menu, '#build', openEditor);
+  mountScenePick();
   stage?.dispose();
   stage = new Stage(
     world,
@@ -907,7 +923,7 @@ function showFarmMenu(fp: FarmPlay) {
     farmLevel(f, f.id, f.par),
     { onTurn: () => undefined, onCaught: () => undefined, onWin: () => undefined, onChange: () => undefined },
     init.excuse,
-    { demo: true, intro: firstMenu, place: f.place }
+    { demo: true, intro: firstMenu, place: scenePlace(f.place) }
   );
   firstMenu = false;
   world.setDrift(true);
@@ -1117,4 +1133,43 @@ async function farmWon(moves: Dir[], n: number, par: number, timeMs: number) {
   fp.players = d.players;
   fp.top = d.top;
   if (cardBody.querySelector('#retry')) showCard(render(boardHtml(d.top, d.players, d.rank)), mount);
+}
+
+// ---------- scene picker ----------
+// Where you play is only the look: every player gets the same stages and the same leaderboard. Tonight's
+// place is the default (the daily surprise, and what everyone sees); players can switch to any place,
+// remembered on their device.
+const SCENE_KEY = 'mq:scene';
+const SCENES: readonly Place[] = ['farm', 'desert', 'sea', 'moon'];
+const savedScene = storage.get(SCENE_KEY);
+let scenePick: Place | 'tonight' = isPlace(savedScene) ? savedScene : 'tonight';
+
+/** The place to show: the player's pick, else tonight's (or the farm builder's) place. */
+function scenePlace(tonight: Place): Place {
+  return scenePick === 'tonight' ? tonight : scenePick;
+}
+
+function scenePickHtml(tonight: Place): string {
+  const shown = scenePlace(tonight);
+  const chips = SCENES.map(
+    (p) => `<button class="scene-chip sc-${p}" role="radio" data-scene="${p}" aria-checked="${p === shown}"${p === tonight ? ' data-tonight="1"' : ''}>
+      <span class="sc-sw" aria-hidden="true"></span><span>${esc(PLACE_LABELS[p])}</span>${p === tonight ? '<i>tonight</i>' : ''}
+    </button>`
+  ).join('');
+  return `<div class="scene-pick" role="radiogroup" aria-label="Scene (looks only, same stages for everyone)">${chips}</div>`;
+}
+
+function mountScenePick() {
+  for (const b of menu.querySelectorAll<HTMLButtonElement>('.scene-chip')) {
+    b.addEventListener('click', () => {
+      const p = b.dataset.scene;
+      if (!isPlace(p)) return;
+      unlockAudio();
+      sfx.tap();
+      // Picking tonight's own place means "follow tonight" again (so tomorrow's surprise still shows).
+      scenePick = b.dataset.tonight ? 'tonight' : p;
+      storage.set(SCENE_KEY, scenePick);
+      home();
+    });
+  }
 }

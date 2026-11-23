@@ -150,7 +150,7 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
         hayProps.push(h);
         props.push({ obj: h, delay: introDelay([r, c]) });
       } else if (ch === '#') {
-        const f = makeFence();
+        const f = makeFence(place);
         fences.add(f);
         f.position.copy(at);
         group.add(f);
@@ -197,7 +197,7 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
       const ch = L.map[inside[0]]?.[inside[1]] ?? '';
       if (ch === '#') continue; // the map already fences this side
       if (ch === 'E' && side[0] === out[0] && side[1] === out[1]) continue; // the way out stays open
-      const f = makeFence();
+      const f = makeFence(place);
       fences.add(f);
       f.position.copy(toWorld(at));
       f.rotation.y = turn;
@@ -220,12 +220,13 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
   }
 
   // At sea, fences, pens, the gate and hay stand down in the water instead of on top of it.
-  if (look.water) for (const p of props) p.obj.position.y -= fences.has(p.obj) ? 0.24 : 0.1;
+  if (look.water) for (const p of props) p.obj.position.y = fences.has(p.obj) ? 0.07 : p.obj.position.y - 0.1;
 
   // Hiding spots: hand-made clumps (art/tallgrass, art/sagebrush), two per tile turned against each other,
   // else cone blades.
   const clump = modelMesh(look.tall);
-  const BLADES = clump ? 2 : 24;
+  // At sea one slim clump per square (two made a seaweed forest that buried the swimmers).
+  const BLADES = clump ? (look.water ? 1 : 2) : 24;
   const bladeGeo = clump?.geometry ?? new THREE.ConeGeometry(0.045, 0.42, 4).translate(0, 0.21, 0);
   const ownBladeMat = clump ? null : new THREE.MeshStandardMaterial({ color: 0x4fae58, roughness: 0.8 });
   const blades = new THREE.InstancedMesh(bladeGeo, clump?.material ?? ownBladeMat ?? undefined, Math.max(1, grassPositions.length * BLADES));
@@ -247,7 +248,7 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
         const w = k ? 0.8 : 1;
         s.set(w, (0.85 + rnd() * 0.3) * (k ? 0.85 : 1), w);
         // At sea the seaweed grows from the sandy bottom (-0.62) and stands up out of the water.
-        if (look.water) s.y *= 1.45;
+        if (look.water) s.set(s.x * 0.72, s.y * 1.35, s.z * 0.72);
         m4.compose(new THREE.Vector3(px, look.water ? -0.6 : at.y, pz), q.setFromEuler(e), s);
         bladeCol.setHSL(0.25 + rnd() * 0.08, 0.35, 0.8 + rnd() * 0.12);
       } else {
@@ -440,6 +441,19 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
         inner.rotation.z = Math.sin(time * (place === 'moon' ? 0.4 : 1.2) + ph) * (place === 'moon' ? 0.22 : 0.06);
         inner.rotation.x = place === 'moon' ? Math.sin(time * 0.3 + ph) * 0.15 : 0;
       });
+    }
+
+    // At sea the float lines ride the waves.
+    if (place === 'sea') {
+      let i = 0;
+      for (const f of fences) {
+        const inner = f.children[0];
+        if (inner) {
+          inner.position.y = Math.sin(time * 1.6 + i * 0.9) * 0.025;
+          inner.rotation.x = Math.sin(time * 1.3 + i * 0.7) * 0.06;
+        }
+        i++;
+      }
     }
 
     const ring = gate.getObjectByName('ring');

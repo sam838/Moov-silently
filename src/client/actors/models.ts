@@ -1,6 +1,7 @@
 // Code-built low-poly characters and props. Placeholders until the Blender .glb models land (plan: Nov 22).
 // Every model faces +Z and stands on y = 0. One tile = 1 unit.
 import * as THREE from 'three';
+import type { Place } from '../../shared/types';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { hasModel, modelCopy, type ModelName, type Recolor } from './assets';
 
@@ -280,8 +281,11 @@ export function makeHay(): THREE.Group {
   return g;
 }
 
-export function makeFence(): THREE.Group {
-  const made = fromFile('fence');
+/** A fence panel: wooden rails on the farm, an adobe wall in the desert, a laser fence on the Moon,
+ *  a floating rope line at sea (falls back to the wooden one if a place's model is missing). */
+export function makeFence(place: Place = 'farm'): THREE.Group {
+  const kind: Record<Place, ModelName> = { farm: 'fence', desert: 'fence_desert', moon: 'fence_moon', sea: 'fence_sea' };
+  const made = fromFile(kind[place]) ?? fromFile('fence');
   if (made) return made;
   const g = new THREE.Group();
   const wood = mat(0x7a5232);

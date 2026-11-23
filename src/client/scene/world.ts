@@ -15,7 +15,10 @@ const SEABED_Y = -0.62;
 /** Where scenery stands at the current place (the ground, or the water surface). */
 let baseY = GROUND_Y;
 /** World look, wide screens: how many rows the follow camera shows around Bessie. */
-const FOLLOW_ROWS = 6.4;
+/** Follow camera (bigger squares): how much of the field it shows around Bessie. Wide screens crop rows,
+ *  phones in portrait crop columns (that's what limits square size on each). */
+const FOLLOW_ROWS = 5.4;
+const FOLLOW_COLS = 5.2;
 
 export type FrameFn = (dt: number, time: number) => void;
 
@@ -46,6 +49,8 @@ export type World = {
   setFocus: (obj: THREE.Object3D | null) => void;
   /** World look: show the whole farm instead of following (the "see everything" button). */
   setOverview: (on: boolean) => void;
+  /** Push the camera in towards a point (caught!), or back out with null. */
+  punchIn: (at: THREE.Vector3 | null) => void;
   /** Is the camera cropping the board to follow Bessie right now (so the overview button is useful)? */
   canFollow: () => boolean;
   /** A small photo of the scene around `focus` (the farmer's evidence when you're caught), or null. */
@@ -98,7 +103,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     waterGeo,
     // Clear, pixel-textured water: you see the sand below it (bright in the shallows, dark in the deep).
     new THREE.MeshStandardMaterial({
-      map: waterTexture(),
+      map: WATER.texture,
       color: 0xffffff,
       roughness: 0.25,
       metalness: 0.1,
@@ -174,6 +179,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let tufts: THREE.InstancedMesh | null = null;
   /** At sea: the seabed, sand blocks stepping down from a shallow lagoon (the field) into the deep. */
   let seabed: THREE.InstancedMesh | null = null;
+  /** Moving light on the lagoon floor. */
+  let caustics: THREE.Mesh | null = null;
   /** Windmill rotors (named "rotor" in the models), turned every frame. */
   const rotors: THREE.Object3D[] = [];
   /** Moon: loose things float and turn. Sea: boats and buoys ride the waves, a shark fin circles. */
@@ -222,6 +229,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     seabed?.geometry.dispose();
     seabed?.dispose();
     seabed = null;
+    caustics?.geometry.dispose();
+    caustics = null;
     rotors.length = 0;
     floaters.length = 0;
     fish.length = 0;
@@ -373,6 +382,20 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         seabed.count = k;
         seabed.receiveShadow = true;
         scenery.add(seabed);
+        // Caustics: rippling light lines dancing on the sand of the lagoon and the first terrace.
+        caustics = new THREE.Mesh(
+          new THREE.PlaneGeometry(cols + 4, rows + 4).rotateX(-Math.PI / 2),
+          new THREE.MeshBasicMaterial({
+            map: CAUSTICS.texture,
+            transparent: true,
+            opacity: 0.55,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        );
+        CAUSTICS.texture.repeat.set((cols + 4) / 2, (rows + 4) / 2);
+        caustics.position.set(0, SEABED_Y + 0.01, 0);
+        scenery.add(caustics);
       }
     }
 
@@ -439,11 +462,14 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let focusObj: THREE.Object3D | null = null;
   let overview = false;
   const pan = new THREE.Vector3();
+  const punch = new THREE.Vector3();
+  const punchWant = new THREE.Vector3();
   const panWant = new THREE.Vector3();
   const restPos = new THREE.Vector3();
   const focusPos = new THREE.Vector3();
   // Only on wide screens: a phone in portrait already shows the whole board at a good size.
-  const canFollow = () => WORLD_LOOK && !!focusObj && camera.aspect >= 1 && boardD > FOLLOW_ROWS;
+  const canFollow = () =>
+    WORLD_LOOK && !!focusObj && (camera.aspect >= 1 ? boardD > FOLLOW_ROWS + 0.5 : boardW > FOLLOW_COLS + 0.5);
   const following = () => canFollow() && !overview;
 
   const resize = () => {
@@ -484,8 +510,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     camera.clearViewOffset();
     camera.updateProjectionMatrix();
     corners.length = 0;
-    const viewD = following() ? FOLLOW_ROWS : boardD;
-    for (const x of [-boardW / 2, boardW / 2])
+    const viewD = following() && camera.aspect >= 1 ? FOLLOW_ROWS : boardD;
+    const viewW = following() && camera.aspect < 1 ? FOLLOW_COLS : boardW;
+    for (const x of [-viewW / 2, viewW / 2])
       for (const y of [-0.2, 0.9])
         for (const z of [-viewD / 2 - 0.4, viewD / 2]) corners.push(new THREE.Vector3(x, y, z));
     // Steeper view in portrait (more board, less sky); flatter in landscape.
@@ -591,20 +618,30 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       panWant.set(0, 0, 0);
       if (following() && focusObj) {
         focusObj.getWorldPosition(focusPos);
-        const maxZ = Math.max(0, (boardD - FOLLOW_ROWS) / 2);
-        panWant.z = Math.min(maxZ, Math.max(-maxZ, focusPos.z - 0.3));
+        if (camera.aspect >= 1) {
+          const maxZ = Math.max(0, (boardD - FOLLOW_ROWS) / 2);
+          panWant.z = Math.min(maxZ, Math.max(-maxZ, focusPos.z - 0.3));
+        } else {
+          const maxX = Math.max(0, (boardW - FOLLOW_COLS) / 2);
+          panWant.x = Math.min(maxX, Math.max(-maxX, focusPos.x));
+        }
       }
       pan.lerp(panWant, 1 - Math.exp(-dt * 3.5));
-      camera.position.copy(restPos).add(pan);
+      punch.lerp(punchWant, 1 - Math.exp(-dt * (punchWant.lengthSq() > 0 ? 7 : 4)));
+      camera.position.copy(restPos).add(pan).add(punch);
     }
     for (const r of rotors) r.rotation.z -= dt * 1.4;
     if (water.visible) {
       for (let i = 0; i < waterPos.count; i++) waterPos.setY(i, waveAt(waterPos.getX(i), waterPos.getZ(i), time));
       waterPos.needsUpdate = true;
       waterGeo.computeVertexNormals();
-      // the pixel ripples drift slowly
-      const map = water.material.map;
-      if (map) map.offset.set((time * 0.012) % 1, (time * 0.007) % 1);
+      // the pixel ripples animate frame by frame (like a voxel game's water) and drift with the current
+      WATER.step(time);
+      WATER.texture.offset.set((time * 0.06) % 1, (time * 0.035) % 1);
+      if (caustics) {
+        CAUSTICS.step(time * 0.8);
+        CAUSTICS.texture.offset.set((-time * 0.03) % 1, (time * 0.02) % 1);
+      }
     }
     for (const f of floaters) {
       if (f.how === 'float') {
@@ -716,6 +753,15 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       if (introMs <= 0) return;
       introMs = 0;
       placeOrbit(0, fitElev, fitDist);
+    },
+    punchIn: (at) => {
+      if (!at) {
+        punchWant.set(0, 0, 0);
+        return;
+      }
+      // Dolly a third of the way along the line from the camera to the point: same angle, bigger subject.
+      const from = restPos.clone().add(pan);
+      punchWant.copy(at).sub(from).multiplyScalar(0.33);
     },
     setFocus: (obj) => {
       focusObj = obj;
@@ -873,38 +919,90 @@ function makeFin(): THREE.Group {
   return g;
 }
 
-/** Pixel water: a blue base with lighter ripple streaks and a few glints, like a voxel game's water. */
-function waterTexture(): THREE.Texture {
-  const N = 32;
+/** A small pixel texture animated as a flipbook: `frames` pictures drawn once, shown in turn. */
+type Flipbook = { texture: THREE.CanvasTexture; step: (time: number) => void };
+function flipbook(N: number, frames: number, fps: number, draw: (g: CanvasRenderingContext2D, f: number) => void): Flipbook {
   const c = document.createElement('canvas');
   c.width = c.height = N;
   const g = c.getContext('2d');
+  const pics: ImageData[] = [];
   if (g) {
-    g.fillStyle = '#3a86c8';
-    g.fillRect(0, 0, N, N);
-    let sd = 5;
-    const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-    const px = (x: number, y: number, col: string) => {
-      g.fillStyle = col;
-      g.fillRect(((x % N) + N) % N, ((y % N) + N) % N, 1, 1);
-    };
-    for (let i = 0; i < 26; i++) {
-      // short ripple streaks
-      const x = Math.floor(r() * N);
-      const y = Math.floor(r() * N);
-      const len = 3 + Math.floor(r() * 5);
-      for (let k = 0; k < len; k++) px(x + k, y + (k > len / 2 ? 1 : 0), r() < 0.5 ? '#6db4e8' : '#5aa4dc');
+    for (let f = 0; f < frames; f++) {
+      g.clearRect(0, 0, N, N);
+      draw(g, f);
+      pics.push(g.getImageData(0, 0, N, N));
     }
-    for (let i = 0; i < 40; i++) px(Math.floor(r() * N), Math.floor(r() * N), '#2f74b4');
-    for (let i = 0; i < 6; i++) px(Math.floor(r() * N), Math.floor(r() * N), '#cfeaff');
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = THREE.NearestFilter;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(90, 90);
-  return t;
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.NearestFilter;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  let shown = -1;
+  return {
+    texture,
+    step: (time) => {
+      const f = Math.floor(time * fps) % frames;
+      const pic = pics[f];
+      if (f === shown || !g || !pic) return;
+      shown = f;
+      g.putImageData(pic, 0, 0);
+      texture.needsUpdate = true;
+    },
+  };
 }
+
+/** Wrap-around pixel setter for a tiling texture. */
+const pxOn = (g: CanvasRenderingContext2D, N: number) => (x: number, y: number, col: string) => {
+  g.fillStyle = col;
+  g.fillRect(((Math.round(x) % N) + N) % N, ((Math.round(y) % N) + N) % N, 1, 1);
+};
+
+/** Pixel water, 16 frames: ripple streaks that slide and swell, glints that twinkle. */
+const WATER: Flipbook = flipbook(32, 16, 8, (g, f) => {
+  const N = 32;
+  const px = pxOn(g, N);
+  g.fillStyle = '#3a86c8';
+  g.fillRect(0, 0, N, N);
+  let sd = 5;
+  const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const ph = (f / 16) * Math.PI * 2;
+  for (let i = 0; i < 26; i++) {
+    const x0 = r() * N;
+    const y0 = r() * N;
+    const len = 3 + Math.floor(r() * 5);
+    const p = r() * Math.PI * 2;
+    // each streak slides sideways and bobs a pixel as the frames go round
+    const x = x0 + Math.sin(ph + p) * 1.5;
+    const y = y0 + Math.round(Math.sin(ph * 2 + p));
+    const light = r() < 0.5 ? '#6db4e8' : '#5aa4dc';
+    const grow = Math.round((Math.sin(ph + p) + 1) * 1.2);
+    for (let k = 0; k < len + grow; k++) px(x + k, y + (k > len / 2 ? 1 : 0), light);
+  }
+  for (let i = 0; i < 40; i++) px(r() * N, r() * N, '#2f74b4');
+  for (let i = 0; i < 8; i++) {
+    const x = r() * N;
+    const y = r() * N;
+    if ((f + i * 3) % 16 < 5) px(x, y, '#e6f5ff'); // glints come and go
+  }
+});
+WATER.texture.repeat.set(90, 90);
+
+/** Caustics, 12 frames: a net of bright wavy lines that shifts and wobbles. Drawn on black (added as light). */
+const CAUSTICS: Flipbook = flipbook(32, 12, 6, (g, f) => {
+  const N = 32;
+  const px = pxOn(g, N);
+  g.fillStyle = '#000000';
+  g.fillRect(0, 0, N, N);
+  const ph = (f / 12) * Math.PI * 2;
+  for (let line = 0; line < 4; line++) {
+    for (let t = 0; t < N; t++) {
+      const y = line * 8 + Math.sin((t / N) * Math.PI * 4 + ph + line) * 2.2;
+      px(t, y, '#5c7f8c');
+      const x = line * 8 + 4 + Math.sin((t / N) * Math.PI * 4 - ph + line * 1.7) * 2.2;
+      px(x, t, '#5c7f8c');
+    }
+  }
+});
 
 /** The Earth, as seen from the Moon Ranch: blue, a few green-brown continents, a wisp of cloud. */
 let earthTex: THREE.Texture | null = null;

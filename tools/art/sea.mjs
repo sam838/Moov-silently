@@ -110,4 +110,15 @@ const sailboat = {
   ],
 };
 
-export const seaModels = [jetty, seaweed, foam, buoy, island, lighthouse, rowboat, sailboat];
+// The ocean's fence: a floating rope line, red and white floats like a swimming lane (origin = waterline).
+const FL = H({ red: '#d0402f', redDark: '#9a2a1f', white: '#f2f2ee', whiteShade: '#c8ccd0', rope: '#d9c48c', ropeDark: '#a8935e' });
+const floatP = (light, dark) => (p) => { p.fill(light); if (p.side) p.bottom(1, dark); if (p.f === 'down') p.fill(dark); };
+const fenceSea = {
+  name: 'fence_sea', seed: 417,
+  root: [
+    c('rope', [-8, -0.25, -0.25], [16, 0.5, 0.5], (p) => { p.fill(FL.rope); for (let x = 0; x < p.w; x += 2) p.set(x, 0, FL.ropeDark); }),
+    ...[-6, -2, 2, 6].map((x, i) => c(`float_${i}`, [x - 1.5, -1.5, -1.5], [3, 3, 3], i % 2 ? floatP(FL.white, FL.whiteShade) : floatP(FL.red, FL.redDark))),
+  ],
+};
+
+export const seaModels = [jetty, seaweed, foam, buoy, island, lighthouse, rowboat, sailboat, fenceSea];

@@ -78,6 +78,8 @@ type Actor = {
   hop: number;
   rotFrom: number;
   rotTo: number;
+  /** Walk-then-turn: face this way while moving, then pivot to rotTo on the spot (guards). */
+  rotWalk: number | null;
   phase: number;
   lift: number;
   baseScale: number;
@@ -91,11 +93,69 @@ type Actor = {
 };
 
 const MOVES: readonly MoveDir[] = ['up', 'down', 'left', 'right'];
+export type GagKind = 'pancake' | 'spin' | 'ghost' | 'poof';
+
+// ---- props for the catch gags (shared geometry and materials: nothing to dispose) ----
+const STAR_GEO = new THREE.BoxGeometry(0.07, 0.07, 0.07);
+const STAR_MAT = new THREE.MeshBasicMaterial({ color: 0xffe08a, toneMapped: false });
+/** Three little stars that circle a dizzy cow's head. */
+function makeStars(): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const s = new THREE.Mesh(STAR_GEO, STAR_MAT);
+    s.position.set(Math.cos(a) * 0.22, Math.sin(a * 2) * 0.03, Math.sin(a) * 0.22);
+    s.rotation.set(0.6, a, 0.6);
+    g.add(s);
+  }
+  return g;
+}
+const GHOST_MAT = new THREE.MeshBasicMaterial({ color: 0xeef6ff, transparent: true, opacity: 0.5, depthWrite: false });
+const HALO_GEO = new THREE.TorusGeometry(0.13, 0.025, 6, 18).rotateX(Math.PI / 2);
+const HALO_MAT = new THREE.MeshBasicMaterial({ color: 0xffe08a, toneMapped: false });
+/** A see-through copy of the cow (same pose and model) with a halo on top. */
+function makeGhost(of: THREE.Object3D): THREE.Group {
+  const g = new THREE.Group();
+  const body = of.clone(true);
+  body.position.set(0, 0, 0);
+  body.rotation.set(0, 0, 0);
+  body.traverse((o) => {
+    if (o instanceof THREE.Mesh) {
+      o.material = GHOST_MAT;
+      o.castShadow = false;
+    }
+    if (o instanceof THREE.Light) o.visible = false;
+  });
+  const rig = body.getObjectByName('rig');
+  if (rig) rig.rotation.set(0, 0, 0);
+  g.add(body);
+  const halo = new THREE.Mesh(HALO_GEO, HALO_MAT);
+  halo.position.set(0, 1.02, 0);
+  g.add(halo);
+  return g;
+}
+const EYE_GEO = new THREE.BoxGeometry(0.15, 0.15, 0.02);
+const PUPIL_GEO = new THREE.BoxGeometry(0.07, 0.08, 0.02);
+const EYE_MAT = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+const PUPIL_MAT = new THREE.MeshBasicMaterial({ color: 0x111111 });
+/** Two eyes blinking where a cow used to be. */
+function makeEyes(): THREE.Group {
+  const g = new THREE.Group();
+  for (const x of [-0.11, 0.11]) {
+    const eye = new THREE.Mesh(EYE_GEO, EYE_MAT);
+    eye.position.x = x;
+    const pupil = new THREE.Mesh(PUPIL_GEO, PUPIL_MAT);
+    pupil.position.set(x + 0.02, -0.02, 0.015);
+    g.add(eye, pupil);
+  }
+  g.rotation.x = -0.7; // tilted up at the camera
+  return g;
+}
 const STEP_MS = 190;
 /** How high everyone floats (in the actor's own units, x1.3 in the world): Moon very high, sea a swim. */
 const MOON_FLOAT = 1.0;
 /** At sea everyone swims half under the surface (negative: down into the water). */
-const SEA_FLOAT = -0.56;
+const SEA_FLOAT = -0.4; // back and head clear of the water, so swimmers stay easy to see
 /** ...except the farmer, who stands in his rowboat, and the Goat pretending to be a floating bale. */
 const BOAT_FLOAT = -0.02;
 const HAY_FLOAT = -0.08;
@@ -172,6 +232,10 @@ const LINES = {
   goatHide: ['...', '*hay rustles*', '*suspicious chewing*'],
   haySet: ['There. Shade.', 'Hay, farmer. Look at this instead.', 'Instant wall.'],
   hayNo: ["Can't drop it there.", 'Not on his path.', 'No room.'],
+  gagPancake: ['Ow.', 'I am a rug now.', 'Flat. Again.'],
+  gagSpin: ['Wheee… urgh.', 'Seeing stars.', 'Which way is the gate?'],
+  gagGhost: ['Moo-ooo-ooo…', 'Tell the herd… I tried.', 'I see a light. Oh. Lantern.'],
+  gagPoof: ['*cough*', '…', 'Still here. Sort of.'],
   win: ['Out. All of us.', 'Clean escape.', "Gate's behind us. Don't look back."],
 };
 
@@ -255,8 +319,19 @@ export class Stage {
       if (g.kind === 'farmer' && this.place === 'sea') {
         const boat = modelCopy('rowboat');
         if (boat) {
-          boat.rotation.y = Math.PI / 2; // bow along the farmer's facing (+Z)
+          // Inside the farmer's rig "forward" is the model's own -Z, which is where the boat's bow points:
+          // no turn needed, the boat lines up with the way he faces and walks.
+          boat.rotation.y = 0;
+          boat.scale.setScalar(0.72); // inside one square, oars and all
           (model.getObjectByName('rig') ?? model).add(boat);
+        }
+      }
+      // On the Moon he patrols standing on a little flying saucer.
+      if (g.kind === 'farmer' && this.place === 'moon') {
+        const saucer = modelCopy('ufo');
+        if (saucer) {
+          saucer.scale.setScalar(1);
+          (model.getObjectByName('rig') ?? model).add(saucer);
         }
       }
       const a = this.makeActor(model, pos, angleFor(face[0], face[1]));
@@ -323,7 +398,8 @@ export class Stage {
       const a = this.guards[i];
       if (!a) return;
       const { pos, face } = guardAt(g, this.demoT);
-      this.moveActor(a, this.board.toWorld(pos), { face: angleFor(face[0], face[1]), hop: 0.05, dur: 420 });
+      const was = guardAt(g, this.demoT - 1).pos;
+      this.moveActor(a, this.board.toWorld(pos), { ...this.guardStep(was, pos, face), dur: 560 });
     });
     const bl = lightBlockers(L, this.shown);
     this.board.setLight(litTiles(L, this.demoT, bl), litTiles(L, this.demoT + 1, bl));
@@ -469,6 +545,7 @@ export class Stage {
       hop: 0,
       rotFrom: rot,
       rotTo: rot,
+      rotWalk: null,
       phase: Math.random() * 10,
       lift: 0,
       baseScale: ACTOR_SCALE,
@@ -485,7 +562,26 @@ export class Stage {
     return m;
   }
 
-  private moveActor(a: Actor, to: THREE.Vector3, opts: { dur?: number; hop?: number; face?: number | null } = {}) {
+  /** A guard's step: walk the way he's going; if his next facing is different, pivot after arriving
+   *  (and take a little longer, so the turn reads as a turn instead of a spin). */
+  private guardStep(was: RC, pos: RC, face: RC): { face: number; walk: number | null; hop: number; dur: number } {
+    const dr = pos[0] - was[0];
+    const dc = pos[1] - was[1];
+    const moved = dr !== 0 || dc !== 0;
+    const turns = moved && (dr !== face[0] || dc !== face[1]);
+    return {
+      face: angleFor(face[0], face[1]),
+      walk: moved ? angleFor(dr, dc) : null,
+      hop: 0.05,
+      dur: turns ? STEP_MS * 1.9 : STEP_MS,
+    };
+  }
+
+  private moveActor(
+    a: Actor,
+    to: THREE.Vector3,
+    opts: { dur?: number; hop?: number; face?: number | null; walk?: number | null } = {}
+  ) {
     a.from.copy(a.obj.position);
     a.to.copy(to);
     a.start = performance.now();
@@ -496,14 +592,22 @@ export class Stage {
     a.landPending = a.hop >= 0.1 && a.dur > 0;
     a.landAt = a.landPending ? a.start + a.dur : 0;
     a.rotFrom = a.obj.rotation.y;
+    // shortest rotation from `from` to `to`
+    const near = (from: number, to: number) => {
+      let t = to;
+      while (t - from > Math.PI) t -= Math.PI * 2;
+      while (t - from < -Math.PI) t += Math.PI * 2;
+      return t;
+    };
+    a.rotWalk = opts.walk === undefined || opts.walk === null ? null : near(a.rotFrom, opts.walk);
     if (opts.face !== undefined && opts.face !== null) {
-      // shortest rotation
-      let target = opts.face;
-      while (target - a.rotFrom > Math.PI) target -= Math.PI * 2;
-      while (target - a.rotFrom < -Math.PI) target += Math.PI * 2;
-      a.rotTo = target;
+      a.rotTo = near(a.rotWalk ?? a.rotFrom, opts.face);
     } else {
-      a.rotTo = a.rotFrom;
+      a.rotTo = a.rotWalk ?? a.rotFrom;
+    }
+    // Only bother with the separate turn when the final facing differs from the walking direction.
+    if (a.rotWalk !== null && Math.abs(a.rotTo - a.rotWalk) < 0.01) {
+      a.rotWalk = null;
     }
   }
 
@@ -520,10 +624,20 @@ export class Stage {
     for (const a of all) {
       const k = a.dur > 0 ? Math.min(1, (now - a.start) / a.dur) : 1;
       if (k < 1) animating = true;
-      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-      a.obj.position.lerpVectors(a.from, a.to, e);
-      a.obj.position.y += Math.sin(Math.PI * k) * a.hop;
-      a.obj.rotation.y = a.rotFrom + (a.rotTo - a.rotFrom) * Math.min(1, k * 1.6);
+      const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
+      if (a.rotWalk !== null) {
+        // Walk facing the way he goes, arrive, then pivot on the spot to his new facing.
+        const SPLIT = 0.58;
+        const kw = Math.min(1, k / SPLIT);
+        a.obj.position.lerpVectors(a.from, a.to, ease(kw));
+        a.obj.position.y += Math.sin(Math.PI * kw) * a.hop;
+        if (k < SPLIT) a.obj.rotation.y = a.rotFrom + (a.rotWalk - a.rotFrom) * Math.min(1, kw * 2.5);
+        else a.obj.rotation.y = a.rotWalk + (a.rotTo - a.rotWalk) * ease((k - SPLIT) / (1 - SPLIT));
+      } else {
+        a.obj.position.lerpVectors(a.from, a.to, ease(k));
+        a.obj.position.y += Math.sin(Math.PI * k) * a.hop;
+        a.obj.rotation.y = a.rotFrom + (a.rotTo - a.rotFrom) * ease(Math.min(1, k * 1.6));
+      }
       // idle life: breathing / tiptoe bob
       a.rig.position.y = Math.max(0, Math.sin(time * 2.2 + a.phase)) * 0.012 + a.lift;
       if (this.place === 'moon') {
@@ -558,7 +672,10 @@ export class Stage {
       }
       if (a.landPending && since >= 0) {
         a.landPending = false;
-        if (a === this.bessie && !this.demo) this.fx.dust(a.obj.position);
+        if (this.place === 'sea') {
+          // every swimmer makes a small splash; Bessie a bigger one
+          if (!this.demo || a !== this.bessie) this.fx.splash(a.obj.position, a === this.bessie);
+        } else if (a === this.bessie && !this.demo) this.fx.dust(a.obj.position);
       }
     }
     // The Goat: the hay he hides in shuffles now and then (the tell); the hungry one chews.
@@ -603,6 +720,25 @@ export class Stage {
         const t = (time + a.phase) % 5.5;
         a.tail.rotation.z = t < 0.7 ? Math.sin(t * 18) * 0.5 * (1 - t / 0.7) : 0;
       }
+    }
+
+    // The saucer's ring of lights goes round.
+    if (this.place === 'moon') {
+      for (const g of this.guards) {
+        const lights = g.obj.getObjectByName('ufo_lights');
+        if (lights) lights.rotation.y = time * 2.2;
+      }
+    }
+
+    // Caught: the spotlight swells in, then breathes; the gag plays on.
+    if (this.caughtFx) {
+      this.caughtFx.tick?.(time);
+      const k = Math.min(1, (now - this.caughtFx.t0) / 260);
+      const pulse = 0.85 + 0.15 * Math.sin(time * 6);
+      this.caughtFx.light.intensity = 7 * k * pulse;
+      const m = this.caughtFx.ring.material;
+      if (m instanceof THREE.MeshBasicMaterial) m.opacity = 0.85 * k * pulse;
+      this.caughtFx.ring.scale.setScalar(1.6 - 0.6 * k + 0.05 * Math.sin(time * 6));
     }
 
     // farmer sway + lantern flicker
@@ -1024,7 +1160,8 @@ export class Stage {
       const a = this.guards[i];
       if (!a) return;
       const { pos, face } = guardAt(g, next.t);
-      this.moveActor(a, this.board.toWorld(pos), { face: angleFor(face[0], face[1]), hop: 0.05 });
+      const was = guardAt(g, next.t - 1).pos;
+      this.moveActor(a, this.board.toWorld(pos), this.guardStep(was, pos, face));
     });
     // Pens + light update right away so players see consequences immediately
     this.board.pens.forEach((p, i) => {
@@ -1066,9 +1203,136 @@ export class Stage {
     tick();
   }
 
+  /** The cow who got spotted (0 = Bessie, then the line front to back). */
+  private caughtCow(c: Caught): Actor {
+    if (c.cow === 0) return this.bessie;
+    const pen = this.shown.order[c.cow - 1];
+    return (pen === undefined ? undefined : this.friends[pen]) ?? this.bessie;
+  }
+
+  /** Spotlight + statue pose of the last catch, cleared by undo/restart. */
+  private caughtFx: {
+    light: THREE.PointLight;
+    ring: THREE.Mesh;
+    cow: Actor;
+    t0: number;
+    /** The cartoon gag playing on her (runs every frame until undo/restart). */
+    tick: ((time: number) => void) | null;
+    /** Things the gag added to the scene (ghost, stars, eyes). */
+    extras: THREE.Object3D[];
+    /** Which gag played (the farmer's log describes it). */
+    gag: GagKind | null;
+  } | null = null;
+  private lastGag = -1;
+  private clearCaught() {
+    const fx = this.caughtFx;
+    if (!fx) return;
+    this.root.remove(fx.light, fx.ring, ...fx.extras);
+    fx.ring.geometry.dispose();
+    const m = fx.ring.material;
+    if (m instanceof THREE.Material) m.dispose();
+    // Put her back together.
+    fx.cow.rig.rotation.set(0, 0, 0);
+    fx.cow.obj.scale.setScalar(fx.cow.baseScale);
+    fx.cow.obj.visible = true;
+    if (fx.cow.marker) fx.cow.marker.visible = true;
+    this.caughtFx = null;
+    this.world.punchIn(null);
+  }
+
+  /** A cartoon gag on the caught cow, picked at random (never the same twice in a row). */
+  private playGag(cow: Actor) {
+    const fx = this.caughtFx;
+    if (!fx || this.disposed) return;
+    const gags: GagKind[] = ['pancake', 'spin', 'ghost', 'poof'];
+    let i = Math.floor(Math.random() * gags.length);
+    if (i === this.lastGag) i = (i + 1) % gags.length;
+    this.lastGag = i;
+    const gag = gags[i] ?? 'pancake';
+    fx.gag = gag;
+    const t0 = performance.now();
+    const base = cow.baseScale;
+    const at = cow.to.clone();
+    const say = (target: THREE.Object3D, lines: readonly string[], height = 1.1) =>
+      window.setTimeout(() => !this.disposed && this.caughtFx === fx && this.bubbles.say(target, pick(lines), { ms: 2600, height }), 650);
+    sfx.gag(gag);
+    cow.rig.rotation.set(0, 0, 0);
+    if (gag === 'pancake') {
+      // Splat: flattened into a cow-shaped rug, with a little bounce.
+      fx.tick = () => {
+        const k = clamp01((performance.now() - t0) / 260);
+        const e = easeOutBounce(k);
+        cow.lift = 0;
+        cow.obj.scale.set(base * (1 + 0.4 * e), base * Math.max(0.12, 1 - 0.88 * e), base * (1 + 0.4 * e));
+      };
+      this.world.addTrauma(0.25);
+      say(cow.obj, LINES.gagPancake, 0.5);
+    } else if (gag === 'spin') {
+      // Spins like a top, runs out of spin, keels over; stars circle her head.
+      const stars = makeStars();
+      stars.position.copy(at).add(new THREE.Vector3(0, 0.62, 0));
+      stars.visible = false;
+      this.root.add(stars);
+      fx.extras.push(stars);
+      fx.tick = (time) => {
+        const t = (performance.now() - t0) / 1000;
+        if (t < 0.95) {
+          cow.rig.rotation.y = 26 * t - 13.7 * t * t;
+          cow.rig.rotation.z = Math.sin(t * 30) * 0.08 * t;
+        } else {
+          const k = clamp01((t - 0.95) / 0.3);
+          cow.rig.rotation.z = (Math.PI / 2.15) * easeOutBounce(k);
+          stars.visible = k >= 1;
+          stars.rotation.y = time * 4;
+        }
+      };
+      say(cow.obj, LINES.gagSpin, 0.8);
+    } else if (gag === 'ghost') {
+      // She flops over and her ghost floats up out of her, halo and all.
+      const ghost = makeGhost(cow.obj);
+      ghost.position.copy(at);
+      ghost.rotation.y = cow.obj.rotation.y;
+      this.root.add(ghost);
+      fx.extras.push(ghost);
+      fx.tick = (time) => {
+        const t = (performance.now() - t0) / 1000;
+        cow.rig.rotation.z = (Math.PI / 2.15) * easeOutBounce(clamp01(t / 0.3));
+        const rise = Math.min(1, t / 1.5);
+        ghost.position.set(at.x + Math.sin(time * 3.2) * 0.08 * rise, at.y + rise * rise * 1.05, at.z);
+        ghost.rotation.z = Math.sin(time * 2.4) * 0.12 * rise;
+      };
+      say(ghost, LINES.gagGhost, 1.4);
+    } else {
+      // Poof: gone in a puff of smoke. Only two blinking eyes remain.
+      this.fx.burst(at.clone().setY(0.4), {
+        count: 26,
+        colors: [0xb9b2a6, 0x9a948a, 0xd6d0c4],
+        speed: 1.8,
+        up: 0.55,
+        size: 0.16,
+        life: 0.9,
+        drag: 3,
+        shape: 'ball',
+      });
+      cow.obj.visible = false;
+      if (cow.marker) cow.marker.visible = false;
+      const eyes = makeEyes();
+      eyes.position.copy(at).add(new THREE.Vector3(0, 0.5, 0.15));
+      this.root.add(eyes);
+      fx.extras.push(eyes);
+      fx.tick = () => {
+        const t = (performance.now() - t0) / 1000;
+        eyes.visible = t > 0.35;
+        eyes.scale.y = t % 1.7 < 0.12 ? 0.12 : 1; // blink
+      };
+      say(eyes, LINES.gagPoof, 0.35);
+    }
+  }
+
   private handleCaught(c: Caught) {
     const guard = c.by === 'sleeper' ? this.sleepersA[c.guard] : this.guards[c.guard];
     const kind = c.by;
+    const cow = this.caughtCow(c);
     window.setTimeout(() => {
       if (this.disposed) return;
       // Large tier: after a short frozen beat, shake + one red vignette pulse + alarm.
@@ -1078,6 +1342,41 @@ export class Stage {
       document.body.classList.add('caught-pulse');
       window.setTimeout(() => document.body.classList.remove('caught-pulse'), 900);
       sfx.caught(kind === 'dog' || kind === 'sleeper');
+      // 1. The guard snaps round to look straight at her (finishing his step where it was going).
+      if (guard && kind !== 'bump') {
+        const d = cow.to.clone().sub(guard.to);
+        if (d.lengthSq() > 0.01) this.moveActor(guard, guard.to.clone(), { dur: 140, hop: 0, face: Math.atan2(d.x, d.z) });
+      }
+      // 2. A spotlight lands on her: warm lantern light for the farmer, blue for the dog.
+      this.clearCaught();
+      const dogLight = kind === 'dog' || kind === 'sleeper';
+      const light = new THREE.PointLight(dogLight ? 0x9fd3ff : 0xffd27a, 0, 3.4, 1.4);
+      light.position.copy(cow.to).add(new THREE.Vector3(0, 1.4, 0));
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.34, 0.52, 32).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: dogLight ? 0xbfe4ff : 0xffe08a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })
+      );
+      ring.position.set(cow.to.x, TILE_TOP + 0.02, cow.to.z);
+      ring.renderOrder = 3;
+      this.root.add(light, ring);
+      this.caughtFx = { light, ring, cow, t0: performance.now(), tick: null, extras: [], gag: null };
+      // 3. She jumps out of her skin... then a cartoon gag (pancake, spin-out, ghost or poof).
+      this.bubbles.say(cow.obj, '!', { ms: 700, kind: 'shout', height: 1.2 });
+      {
+        const t0 = performance.now();
+        const mine = this.caughtFx;
+        const tick = () => {
+          if (this.disposed || this.caughtFx !== mine) return;
+          const k = Math.min(1, (performance.now() - t0) / 380);
+          cow.lift = Math.sin(Math.PI * k) * 0.42;
+          cow.rig.rotation.x = -0.45 * Math.sin(Math.PI * k);
+          if (k < 1) requestAnimationFrame(tick);
+          else this.playGag(cow);
+        };
+        tick();
+      }
+      // 4. The camera pushes in on her.
+      this.world.punchIn(cow.to.clone());
       if (guard) {
         this.bubbles.say(guard.obj, '!', { ms: 700, kind: 'shout', height: 1.15 });
         const jump = () => {
@@ -1116,13 +1415,8 @@ export class Stage {
           this.bubbles.say(goat, pick(LINES.goatSmug), { ms: 3000, height: 1.0 });
         }, 1250);
       }
-      // Bessie rears up like a statue
-      this.bessie.rig.rotation.x = -0.45;
-      window.setTimeout(() => {
-        if (this.disposed) return;
-        this.bubbles.say(this.bessie.obj, pick(LINES.statue), { ms: 3000, height: 1.1, chatter: true });
-      }, 1100);
-      window.setTimeout(() => !this.disposed && this.events.onCaught(c), 1500);
+      // The card waits for the gag's punchline (the farmer's photo catches it mid-gag).
+      window.setTimeout(() => !this.disposed && this.events.onCaught(c), 1900);
     }, STEP_MS + HIT_STOP_MS);
   }
 
@@ -1163,6 +1457,7 @@ export class Stage {
     const dur = quick ? 130 : 0;
     this.moveActor(this.bessie, this.board.toWorld(s.b), { dur, hop: 0 });
     this.bessie.rig.rotation.x = 0;
+    this.clearCaught();
     this.friends.forEach((f, i) => {
       const k = s.order.indexOf(i);
       const at = k >= 0 ? s.line[k] : L.pens[i];
@@ -1275,6 +1570,16 @@ export class Stage {
     return true;
   }
 
+  /** The cow who just got caught (for the farmer's photo), else Bessie. */
+  /** The gag that played on the last catch (null if none yet). */
+  get caughtGag(): GagKind | null {
+    return this.caughtFx?.gag ?? null;
+  }
+
+  get caughtObj(): THREE.Object3D {
+    return this.caughtFx?.cow.obj ?? this.bessie.obj;
+  }
+
   /** World object for speech bubbles from outside (hints). */
   get bessieObj(): THREE.Object3D {
     return this.bessie.obj;
@@ -1283,6 +1588,7 @@ export class Stage {
   dispose(): void {
     this.disposed = true;
     this.offFrame();
+    this.world.punchIn(null);
     if (!this.demo) this.world.setFocus(null);
     this.bubbles.clear();
     this.world.scene.remove(this.root);

@@ -31,6 +31,8 @@ export type BurstOptions = {
 export type Fx = {
   burst: (at: THREE.Vector3, o: BurstOptions) => void;
   dust: (at: THREE.Vector3, big?: boolean) => void;
+  /** At sea: droplets thrown up and an expanding ring on the water. */
+  splash: (at: THREE.Vector3, big?: boolean) => void;
   sparkle: (at: THREE.Vector3) => void;
   confetti: (at: THREE.Vector3) => void;
 };
@@ -115,6 +117,33 @@ export function createFx(world: World): Fx {
     }
   };
 
+  // Expanding ripple rings on the water (each lives ~0.9 s).
+  const rippleGeo = new THREE.RingGeometry(0.34, 0.4, 32).rotateX(-Math.PI / 2);
+  const ripples: { m: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>; t0: number; size: number }[] = [];
+  const ripple = (at: THREE.Vector3, size: number) => {
+    const m = new THREE.Mesh(rippleGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }));
+    m.position.set(at.x, 0.1, at.z);
+    m.renderOrder = 2;
+    world.scene.add(m);
+    ripples.push({ m, t0: performance.now(), size });
+  };
+  world.onFrame(() => {
+    const now = performance.now();
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i];
+      if (!r) continue;
+      const k = (now - r.t0) / 900;
+      if (k >= 1) {
+        world.scene.remove(r.m);
+        r.m.material.dispose();
+        ripples.splice(i, 1);
+        continue;
+      }
+      r.m.scale.setScalar(0.6 + k * r.size * 1.6);
+      r.m.material.opacity = 0.7 * (1 - k);
+    }
+  });
+
   return {
     burst,
     dust: (at, big = false) =>
@@ -128,6 +157,20 @@ export function createFx(world: World): Fx {
         drag: 5,
         shape: 'ball',
       }),
+    splash: (at, big = false) => {
+      burst(at.clone().setY(0.12), {
+        count: big ? 16 : 7,
+        colors: [0xe8f6ff, 0xbfe4fa, 0xffffff],
+        speed: big ? 2.4 : 1.4,
+        up: 0.7,
+        size: big ? 0.08 : 0.06,
+        life: big ? 0.6 : 0.42,
+        gravity: -9,
+        drag: 1.5,
+        shape: 'cube',
+      });
+      ripple(at, big ? 1.6 : 1.1);
+    },
     sparkle: (at) =>
       burst(at.clone().setY(0.5), {
         count: 16,
