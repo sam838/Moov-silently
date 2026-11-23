@@ -1,12 +1,22 @@
 // Boot + screen flow: main menu → 3 stages → day result card.
-import type { InitResponse, LeaderboardResponse, StageProgress } from '../shared/api';
-import { starsFor } from '../shared/logic';
-import { solve } from '../shared/solver';
-import { makeLevel } from '../shared/logic';
-import type { Caught, Dir, LevelDef, Twist } from '../shared/types';
+import type { FarmEntry, FarmPlay, InitResponse, LeaderboardResponse, StageProgress, TopFarm } from '../shared/api';
+import { FARM_SOLVE_LIMIT, farmLevel, randomFarmName, type FarmDraft } from '../shared/farms';
+import { makeLevel, starsFor } from '../shared/logic';
+import { search, solve } from '../shared/solver';
+import type { Caught, Dir, LevelDef, Place, Twist } from '../shared/types';
 import { formatTime } from '../shared/time';
-import { fetchInit, fetchLeaderboard, postShare, postStageComplete, postStageStart } from './api';
+import {
+  fetchInit,
+  fetchLeaderboard,
+  fetchTopFarms,
+  postFarm,
+  postFarmComplete,
+  postShare,
+  postStageComplete,
+  postStageStart,
+} from './api';
 import { loadModels } from './actors/assets';
+import { Editor } from './editor';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import { Stage, type TurnInfo } from './play';
 import { PLACE_NAMES } from './scene/places';
@@ -80,7 +90,15 @@ const loading = $('loading');
 const menu = $('menu');
 
 const world = createWorld(canvas);
-const bubbles = createBubbles(world, $('bubbles'));
+const bubbleLayer = $('bubbles');
+const bubbles = createBubbles(world, bubbleLayer);
+const editor = new Editor(world, bubbles, $('editor'), canvas, {
+  onTest: (farm) => void testFarm(farm),
+  onExit: () => {
+    editor.hide();
+    home();
+  },
+});
 
 let init: InitResponse;
 let offline = false;
@@ -95,9 +113,21 @@ let runStart: number | null = null;
 let runEnd: number | null = null;
 const runMs = () => (runStart === null ? 0 : (runEnd ?? performance.now()) - runStart);
 const pars: number[] = [];
+/**
+ * A single level outside tonight's three: a player farm (its own post) or a test run of your own farm.
+ * While set, the HUD, the back button and winning all go through it instead of the daily stages.
+ */
+type Solo = { def: LevelDef; par: number; place: Place; kind: 'test' | 'farm' };
+let solo: Solo | null = null;
+/** The farm being tested, kept for publishing after a win. */
+let testing: FarmDraft | null = null;
+let topFarmsList: TopFarm[] | null = null;
 
 // ---------- layout ----------
 function updateSafeArea() {
+  // Behind the menu, speech bubbles stay inside the farm's window (never over the title or the notice).
+  bubbleLayer.style.clipPath = '';
+  if (editor.isOpen) return editor.layout();
   const H = window.innerHeight;
   const W = window.innerWidth;
   if (!menu.classList.contains('hidden')) {
@@ -109,9 +139,15 @@ function updateSafeArea() {
       if (side) {
         // Keep the farm clear of the widest part of the menu column (the title lettering or the notice).
         const letters = [...menu.querySelectorAll('.logo span, .night')].map((el) => el.getBoundingClientRect().right);
-        world.setSafeArea(24, 24, Math.max(panel.right, ...letters) + 28, 24);
+        const left = Math.max(panel.right, ...letters) + 28;
+        world.setSafeArea(24, 24, left, 24);
+        bubbleLayer.style.clipPath = `inset(0 0 0 ${Math.round(left - 16)}px)`;
+      } else {
+        // Portrait: the menu sits centred over the farm, which fills the whole screen as a backdrop.
+        // Speech bubbles would pop up behind the title and the notice there, so they stay hidden.
+        world.setSafeArea(16, 16, 12, 12);
+        bubbleLayer.style.clipPath = 'inset(0 0 100% 0)';
       }
-      else world.setSafeArea(title.bottom + 4, H - panel.top + 8, 12, 12);
     }
     return;
   }
@@ -171,6 +207,15 @@ function setPlayUi(visible: boolean) {
 }
 
 function updateHud() {
+  if (solo && stage) {
+    $('hud-stage').innerHTML = `<span class="solo-tag">${solo.kind === 'test' ? 'Test run' : 'Player farm'}</span>`;
+    $('hud-name').textContent = solo.def.name;
+    $('hud-moves').textContent = `${stage.moveCount} ${stage.moveCount === 1 ? 'move' : 'moves'}`;
+    $('hud-time').textContent = formatTime(runMs());
+    $('hud-par').textContent = `par ${solo.par}`;
+    renderHay();
+    return;
+  }
   const def = init.levels[stageIdx];
   if (!def || !stage) return;
   const tally = init.levels
@@ -273,12 +318,17 @@ function showStart() {
       ${status.length ? `<p class="status">${status.join('')}</p>` : ''}
       <button class="btn primary big" id="go">${esc(label)}</button>
       ${allDone ? "<button class=\"btn ghost\" id=\"results\">See tonight's results</button>" : ''}
+      <button class="btn ghost" id="build">Build your own farm</button>
+      <div id="player-farms">${topFarmsHtml()}</div>
       ${offline ? "<p class=\"fine\">Playing offline. Scores won't be saved.</p>" : ''}
     </section>`;
   menu.classList.remove('hidden');
   menu.querySelector<HTMLButtonElement>('#go')?.focus({ preventScroll: true });
   on(menu, '#go', () => startStage(next));
   on(menu, '#results', () => void showDayCard());
+  on(menu, '#build', openEditor);
+  mountTopFarms();
+  if (topFarmsList === null && !offline) void loadTopFarms();
   showBackdrop(next, firstMenu);
   firstMenu = false;
   updateSafeArea();
@@ -298,6 +348,7 @@ const onboarding = () => storage.get(ONBOARD_KEY) !== '1';
 const touch = matchMedia('(pointer: coarse)').matches;
 
 function startStage(i: number) {
+  solo = null;
   hideCard();
   menu.classList.add('hidden');
   world.setDrift(false);
@@ -446,6 +497,7 @@ function showCaught(c: Caught) {
 }
 
 async function stageWon(moves: Dir[]) {
+  if (solo) return soloWon(moves);
   const def = init.levels[stageIdx];
   if (!def || !stage) return;
   runEnd = performance.now();
@@ -627,6 +679,7 @@ const KEYS: Record<string, Dir> = {
 };
 window.addEventListener('keydown', (e) => {
   unlockAudio();
+  if (editor.isOpen) return;
   if (!menu.classList.contains('hidden')) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -656,6 +709,7 @@ window.addEventListener('keydown', (e) => {
 let down: { x: number; y: number; id: number } | null = null;
 canvas.addEventListener('pointerdown', (e) => {
   unlockAudio();
+  if (editor.isOpen) return;
   down = { x: e.clientX, y: e.clientY, id: e.pointerId };
 });
 canvas.addEventListener('pointerup', (e) => {
@@ -689,7 +743,8 @@ $('btn-restart').addEventListener('click', () => {
 });
 $('btn-menu').addEventListener('click', () => {
   unlockAudio();
-  showStart();
+  if (solo?.kind === 'test') openEditor();
+  else home();
 });
 
 const renderMute = () => {
@@ -715,6 +770,303 @@ async function boot() {
     results[i] = init.progress[i] ?? null;
   });
   loading.classList.add('hidden');
-  showStart();
+  home();
 }
 void boot();
+
+// ---------- player farms ----------
+
+/** Where "back" goes: this post's player farm, or tonight's farm. */
+function home() {
+  solo = null;
+  if (init.farm) showFarmMenu(init.farm);
+  else showStart();
+}
+
+const nameList = (names: string[]) => esc(listNames(names));
+
+async function goTo(url: string) {
+  try {
+    const { navigateTo } = await import('@devvit/web/client');
+    navigateTo(url);
+  } catch {
+    window.open(url, '_blank', 'noopener');
+  }
+}
+
+function topFarmsHtml(): string {
+  if (!topFarmsList?.length) return '';
+  const rows = topFarmsList
+    .map(
+      (f) => `<li><button class="pf" data-url="${esc(f.postUrl)}">
+        <span class="pf-name">${esc(f.name)}</span>
+        <span class="pf-by">u/${esc(f.author)}${f.place === 'desert' ? ', desert' : ''}</span>
+        <span class="pf-votes" aria-label="${f.score} upvotes">▲ ${f.score}</span>
+      </button></li>`
+    )
+    .join('');
+  return `<h3 class="pf-head">Player farms this week</h3><ol class="pf-list">${rows}</ol>`;
+}
+
+function mountTopFarms() {
+  for (const b of menu.querySelectorAll<HTMLButtonElement>('.pf')) {
+    b.addEventListener('click', () => {
+      sfx.tap();
+      const url = b.dataset.url;
+      if (url) void goTo(url);
+    });
+  }
+}
+
+async function loadTopFarms() {
+  const res = await fetchTopFarms();
+  topFarmsList = res.ok ? res.data.farms : [];
+  const slot = document.getElementById('player-farms');
+  if (slot && !menu.classList.contains('hidden')) {
+    slot.innerHTML = topFarmsHtml();
+    mountTopFarms();
+    updateSafeArea();
+  }
+}
+
+/** Menu of a player-farm post: whose farm, who's locked up, the farm's own board. */
+function showFarmMenu(fp: FarmPlay) {
+  solo = null;
+  hideCard();
+  setPlayUi(false);
+  setHint(null);
+  const f = fp.farm;
+  menu.innerHTML = `
+    <header class="menu-title">
+      <h1 class="logo" aria-label="Moo-ve Quietly"><span>Moo-ve</span><span>Quietly</span></h1>
+      <p class="night">A farm by u/${esc(f.author)}${f.place === 'farm' ? '' : `, ${esc(PLACE_NAMES[f.place])}`}</p>
+    </header>
+    <section class="menu-panel" aria-label="Player farm">
+      <h2 class="farm-title">${esc(f.name)}</h2>
+      <p class="mission">Rescue ${nameList(f.friends)} without being seen. Par is ${f.par} moves.</p>
+      ${fp.best !== null ? `<p class="status"><span>Your best: ${fp.best} moves${fp.rank ? `, #${fp.rank}` : ''}</span></p>` : ''}
+      ${boardHtml(fp.top, fp.players, fp.rank)}
+      <button class="btn primary big" id="go">${fp.best !== null ? 'Play again' : 'Start sneaking'}</button>
+      <button class="btn ghost" id="build">Build your own farm</button>
+      ${offline ? "<p class=\"fine\">Playing offline. Scores won't be saved.</p>" : ''}
+    </section>`;
+  menu.classList.remove('hidden');
+  menu.querySelector<HTMLButtonElement>('#go')?.focus({ preventScroll: true });
+  on(menu, '#go', () => startSolo({ def: farmLevel(f, f.id, f.par), par: f.par, place: f.place, kind: 'farm' }));
+  on(menu, '#build', openEditor);
+  stage?.dispose();
+  stage = new Stage(
+    world,
+    bubbles,
+    farmLevel(f, f.id, f.par),
+    { onTurn: () => undefined, onCaught: () => undefined, onWin: () => undefined, onChange: () => undefined },
+    init.excuse,
+    { demo: true, intro: firstMenu, place: f.place }
+  );
+  firstMenu = false;
+  world.setDrift(true);
+  updateSafeArea();
+  window.setTimeout(updateSafeArea, 750);
+  void document.fonts?.ready.then(updateSafeArea);
+}
+
+function boardHtml(top: FarmEntry[], players: number, myRank: number | null): string {
+  if (!top.length) return '';
+  const rows = top
+    .map((e) => `<li class="${myRank === e.rank ? 'me' : ''}"><span class="rk">${e.rank}</span><span class="nm">${esc(e.username)}</span><span class="mv">${e.moves} moves</span></li>`)
+    .join('');
+  return `<p class="pf-head">Sneakiest routes${players > 1 ? ` (${players} players)` : ''}</p><ol class="board farm-board">${rows}</ol>`;
+}
+
+function openEditor() {
+  solo = null;
+  testing = null;
+  hideCard();
+  setPlayUi(false);
+  setHint(null);
+  menu.classList.add('hidden');
+  stage?.dispose();
+  stage = null;
+  editor.show();
+}
+
+/** Checks the farm with the solver, then plays it as a test run (you must beat it to publish). */
+async function testFarm(farm: FarmDraft) {
+  editor.hide();
+  testing = farm;
+  showCard(`<div class="checking"><div class="moon"></div><p>The farmer is walking his rounds…</p></div>`);
+  // Let the card paint before the (synchronous) solver runs.
+  await new Promise((r) => window.setTimeout(r, 60));
+  const def = farmLevel(farm, 'test');
+  const found = search(makeLevel(def), FARM_SOLVE_LIMIT);
+  if (found === null) {
+    showCard(
+      `<div class="caught">
+        <p class="log-head">Farmer's log</p>
+        <h2 class="log-entry">Not a single cow could get through tonight. Every route gets spotted.</h2>
+        <p class="log-aside">Give Bessie a way: more tall grass, hay to block a lantern, or a shorter walk for a guard.</p>
+        <button class="btn primary big" id="edit">Back to editing</button>
+      </div>`,
+      (root) => on(root, '#edit', openEditor),
+      'notebook'
+    );
+    return;
+  }
+  // Too big to check fully: your own route will set par.
+  const par = found === 'too-big' ? 0 : found.moves.length;
+  hideCard();
+  startSolo({ def, par, place: farm.place, kind: 'test' });
+}
+
+function startSolo(s: Solo) {
+  hideCard();
+  menu.classList.add('hidden');
+  world.setDrift(false);
+  stage?.dispose();
+  solo = s;
+  runStart = null;
+  runEnd = null;
+  setPlayUi(true);
+  shownHints.clear();
+  stage = new Stage(
+    world,
+    bubbles,
+    s.def,
+    {
+      onTurn: (t) => turnHints(t, s.def),
+      onCaught: (c) => showCaught(c),
+      onWin: (moves) => void stageWon(moves),
+      onChange: () => updateHud(),
+      onReady: () => {
+        runStart = performance.now();
+        runEnd = null;
+      },
+    },
+    init.excuse,
+    { place: s.place }
+  );
+  updateHud();
+  updateSafeArea();
+  setHint(
+    s.kind === 'test'
+      ? 'Test run: beat your own farm to publish it. The back arrow returns to the editor.'
+      : `${listNames(s.def.friends)} ${s.def.friends.length > 1 ? 'are' : 'is'} locked up. Free ${s.def.friends.length > 1 ? 'them' : 'her'}, then reach the gate.`
+  );
+}
+
+function soloWon(moves: Dir[]) {
+  if (!solo || !stage) return;
+  runEnd = performance.now();
+  const timeMs = Math.round(runMs());
+  updateHud();
+  setHint(null);
+  const n = stage.moveCount;
+  if (solo.kind === 'test') return showPublishCard(moves, n, solo.par || n, timeMs);
+  void farmWon(moves, n, solo.par, timeMs);
+}
+
+function showPublishCard(moves: Dir[], n: number, par: number, timeMs: number) {
+  const farm = testing;
+  if (!farm) return openEditor();
+  const render = () => `
+    <div class="clear publish">
+      ${rosette(starsFor(n, par))}
+      <h2>You beat your own farm</h2>
+      <p class="stat">${n} moves in ${formatTime(timeMs)}. ${n > par ? `The sneakiest route takes ${par}.` : 'That is the sneakiest route.'}</p>
+      <div class="name-pick">
+        <p class="fine">Your farm is called</p>
+        <p class="farm-title" id="fname">${esc(farm.name)}</p>
+        <button class="btn ghost small" id="rename">Another name</button>
+      </div>
+      <p class="fine">Friends locked up: ${nameList(farm.friends)}. Par: ${par} moves.</p>
+      <button class="btn primary big" id="publish">Publish my farm</button>
+      <p class="fine pub-msg" id="pub-msg" role="status"></p>
+      <button class="btn ghost" id="edit">Keep editing</button>
+      <p class="fine share-help">It becomes a new post, made by you. Others play it and upvote the best farms.</p>
+    </div>`;
+  const mount = (root: HTMLElement) => {
+    on(root, '#rename', () => {
+      farm.name = randomFarmName();
+      editor.setName(farm.name);
+      const el = root.querySelector('#fname');
+      if (el) el.textContent = farm.name;
+      $('hud-name').textContent = farm.name;
+    });
+    on(root, '#edit', openEditor);
+    on(root, '#publish', () => void publish(root, moves));
+  };
+  showCard(render(), mount);
+}
+
+async function publish(root: HTMLElement, moves: Dir[]) {
+  const farm = testing;
+  if (!farm) return;
+  const btn = root.querySelector<HTMLButtonElement>('#publish');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Posting…';
+  }
+  const res = await postFarm({ farm, moves });
+  if (!res.ok) {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Publish my farm';
+    }
+    const msg = root.querySelector('#pub-msg');
+    if (msg) msg.textContent = offline ? 'Publishing works when the game runs inside Reddit.' : res.message;
+    return;
+  }
+  sfx.moo();
+  const url = res.data.postUrl;
+  showCard(
+    `<div class="clear published">
+      <h2>${esc(farm.name)} is open</h2>
+      <p class="stat">Your farm is posted. Par is ${res.data.par} moves. You're first on its board.</p>
+      ${url ? '<button class="btn primary big" id="open">See my farm post</button>' : ''}
+      <button class="btn ${url ? 'ghost' : 'primary big'}" id="another">Build another farm</button>
+      <button class="btn ghost" id="home">Back to the farm</button>
+    </div>`,
+    (r) => {
+      on(r, '#open', () => url && void goTo(url));
+      on(r, '#another', openEditor);
+      on(r, '#home', home);
+    }
+  );
+}
+
+async function farmWon(moves: Dir[], n: number, par: number, timeMs: number) {
+  const fp = init.farm;
+  if (!fp) return;
+  const stars = starsFor(n, par);
+  const render = (extra: string) => `
+    <div class="clear">
+      ${rosette(stars)}
+      <h2>${esc(fp.farm.name)}</h2>
+      <p class="time-big" aria-label="Time">${formatTime(timeMs)}</p>
+      <p class="stat">${n} moves, par ${par}</p>
+      <p class="fine">${stars < 3 ? `${n - par} over par. There's a sneakier route.` : 'Par route. Nobody saw a thing.'}</p>
+      ${extra}
+      <button class="btn primary big" id="retry">${stars < 3 ? 'Try for the blue ribbon' : 'Play again'}</button>
+      <button class="btn ghost" id="build">Build your own farm</button>
+      <button class="btn ghost" id="home">Back</button>
+    </div>`;
+  const mount = (root: HTMLElement) => {
+    on(root, '#retry', () => solo && startSolo(solo));
+    on(root, '#build', openEditor);
+    on(root, '#home', home);
+  };
+  showCard(render(offline ? '' : '<p class="fine">Chalking up the board…</p>'), mount);
+  if (offline) return;
+  const res = await postFarmComplete({ farmId: fp.farm.id, moves });
+  if (!res.ok) {
+    showCard(render(`<p class="fine">${esc(res.message)}</p>`), mount);
+    return;
+  }
+  const d = res.data;
+  init.herd = d.herd;
+  fp.best = d.best;
+  fp.rank = d.rank;
+  fp.players = d.players;
+  fp.top = d.top;
+  if (cardBody.querySelector('#retry')) showCard(render(boardHtml(d.top, d.players, d.rank)), mount);
+}

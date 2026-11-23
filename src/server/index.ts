@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
 import { createServer, getServerPort } from '@devvit/web/server';
 import { api } from './routes/api';
+import { farms } from './routes/farms';
 import { menu } from './routes/menu';
 import { triggers } from './routes/triggers';
 
@@ -12,6 +13,7 @@ internal.route('/menu', menu);
 internal.route('/triggers', triggers);
 
 app.route('/api', api);
+app.route('/api', farms);
 app.route('/internal', internal);
 
 serve({

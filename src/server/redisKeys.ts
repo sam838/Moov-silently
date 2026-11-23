@@ -9,4 +9,12 @@ export const K = {
   shared: (userId: string, day: number) => `shared:${userId}:${day}`,
   /** Server-side stopwatch start for the player's current run of a stage. */
   run: (userId: string, day: number, stage: number) => `run:${userId}:${day}:${stage}`,
+  /** Player farms: the farm itself (JSON), its board (zset: fewest moves), recent farms (zset: created ms). */
+  farm: (id: string) => `farm:${id}`,
+  farmBoard: (id: string) => `farm:${id}:board`,
+  farmsRecent: () => 'farms:recent',
+  /** Farms a player published on one UTC day (rate limit). */
+  farmsBy: (userId: string, day: number) => `farms:by:${userId}:${day}`,
+  /** Cached week's top farms (JSON, short expiry). */
+  farmsTop: () => 'farms:top',
 } as const;

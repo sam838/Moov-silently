@@ -12,6 +12,7 @@ Read `MOO-VE-QUIETLY.md` first. Game rules live only in `src/shared/logic.ts`.
 
 - `/src/server`: **Backend Code**. This runs in a secure, serverless environment.
   - `routes/api.ts`: API routes (`/api/init`, `/api/stage-complete`, `/api/leaderboard`, `/api/herd`).
+  - `routes/farms.ts`: player farms (`/api/farms`, `/api/farm-complete`, `/api/farms/top`); storage in `farms.ts`.
   - `index.ts`: Main server entry point (Hono app).
   - Access `redis`, `reddit`, and `context` here via `@devvit/web/server`.
 - `/src/client`: **Frontend Code**. This is executed inside of an iFrame on reddit.com

@@ -14,6 +14,12 @@ const stateKey = (s: State, period: number): string =>
     .join(';')}|${s.stock}|${s.hidden.map((h) => (h ? 1 : 0)).join('')}`;
 
 export function solve(L: Level, maxStates = 2_000_000): SolveResult {
+  const r = search(L, maxStates);
+  return r === 'too-big' ? null : r;
+}
+
+/** Like solve, but tells "no route exists" (null) apart from "gave up after maxStates" ('too-big'). */
+export function search(L: Level, maxStates: number): SolveResult | 'too-big' {
   const period = levelPeriod(L);
   const start = initState(L);
   const seen = new Map<string, { prev: string | null; move: Dir | null }>();
@@ -31,7 +37,7 @@ export function solve(L: Level, maxStates = 2_000_000): SolveResult {
         if (seen.has(nk)) continue;
         seen.set(nk, { prev: k, move: a });
         if (r.won) return { moves: unwind(seen, nk), explored: seen.size };
-        if (seen.size > maxStates) return null;
+        if (seen.size > maxStates) return 'too-big';
         next.push({ s: r.state, k: nk });
       }
     }

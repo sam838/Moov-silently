@@ -171,6 +171,16 @@ Each night happens at one place, the same for everyone (`placeForDay` in `daily.
 
 Preview offline with `?place=desert` (works with `?night=N` and `?night=goat`). Looks per place: `src/client/scene/places.ts`; models: `tools/art/map.mjs`, `tools/art/desert.mjs`.
 
+### Player farms (added Nov 22)
+"Build your own farm" on the menu opens the editor: paint tiles straight onto the 3D board, draw guard walks (guards walk them live while you draw), pick farm or desert, then **Test my farm**.
+- **Limits** (`src/shared/farms.ts`): 9 × 7 board; tiles `. T H # P S E` only (twists stay hand-made); 1 start, 1 gate, 1–2 pens; 1–3 guards (farmer reach 3, dog reach 2); walks of 1–8 connected open tiles.
+- **No free text:** the farm name is an adjective + noun from preset lists ("Another name" rerolls it), friends come from the preset cow names. Nothing to moderate.
+- **Quality gate:** the solver checks the farm first (unbeatable farms are sent back with tips), then you must beat it yourself. The server replays your route and sets par from the solver (or your route if the farm is too big to search).
+- **Publishing** makes a new post with `postData: { farmId, name, author }`. That post's splash says whose farm it is; opening it plays the farm with its own "sneakiest routes" board, and "Build your own farm".
+- **Discovery:** the daily menu lists "Player farms this week", the top 3 by upvotes.
+- Offline previews: the editor works anywhere; `?farm=preview` shows a sample farm post.
+- Later: a weekly "Community night" that plays the top farm in the daily schedule, credited to its builder.
+
 ### Guards
 - **Farmer:** lantern lights `range` tiles straight ahead (usually 2–3). Faces the direction of his next step.
 - **Dog:** same rule, shorter range (usually 2).
@@ -385,9 +395,9 @@ Verify each Devvit capability (Redis commands, user context, comment/flair APIs)
 | `GET /api/leaderboard?day=N` | Top 10 + the user's rank (for today and for the subreddit) |
 | `GET /api/herd` | Community counter: cows freed today / all time |
 | `POST /api/share-route` | Posts a comment with the player's result summary and a route string (see §8) |
-| `POST /api/farms` | Submit a player-made farm. Server runs the solver; rejects unsolvable or trivial farms |
-| `GET /api/farms/top` | Best player farms (votes) |
-| `POST /api/farms/:id/vote` | Upvote a player farm |
+| `POST /api/farms` | Publish a player farm: `{ farm, moves }`. Server checks the farm (`parseFarm`), replays the creator's own winning route, sets par with the solver, and creates a post for it (as the player; the app account if that fails). 5 per player per day |
+| `POST /api/farm-complete` | `{ farmId, moves }`. Replays, keeps the player's fewest moves on that farm's board, first clear adds to the herd |
+| `GET /api/farms/top` | The week's most upvoted farm posts (Reddit score; cached 10 min). Votes are plain Reddit upvotes |
 
 ### Redis key plan
 
@@ -397,8 +407,11 @@ Verify each Devvit capability (Redis commands, user context, comment/flair APIs)
 | `progress:{userId}:{N}` | hash | best moves per stage, stars |
 | `streak:{userId}` | hash | `current`, `best`, `lastDay` |
 | `herd:day:{N}` / `herd:total` | counter | cows freed |
-| `farm:{id}` | hash/json | player farm def, author, par, created |
-| `farms:top` | sorted set | farm id by votes |
+| `farm:{id}` | string (JSON) | player farm (`FarmInfo`): map, guards, friends, name, place, author, par, created, postId |
+| `farm:{id}:board` | sorted set | member = userId, score = fewest moves on that farm |
+| `farms:recent` | sorted set | farm id by created time (for the week's top) |
+| `farms:by:{userId}:{N}` | counter | farms published on day N (limit 5) |
+| `farms:top` | string (JSON) | cached week's top farms (10 min) |
 
 Streak rule: finishing all 3 stages on day N sets `current = lastDay === N−1 ? current+1 : 1`.
 

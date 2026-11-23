@@ -1,7 +1,13 @@
 // Calls to the Devvit server (/api/*). Falls back to an offline day when the server isn't reachable
 // (e.g. opening the built client locally), so the game is always playable.
 import type {
+  FarmPlay,
+  FarmCompleteRequest,
+  FarmCompleteResponse,
+  FarmPublishRequest,
+  FarmPublishResponse,
   InitResponse,
+  TopFarmsResponse,
   LeaderboardResponse,
   ShareResponse,
   StageStartResponse,
@@ -9,7 +15,10 @@ import type {
   StageCompleteResponse,
 } from '../shared/api';
 import { dayNumber, msUntilNextDay, planForDay } from '../shared/daily';
+import { blankFarm, farmLevel } from '../shared/farms';
 import { levelById } from '../shared/levels';
+import { makeLevel } from '../shared/logic';
+import { solve } from '../shared/solver';
 import type { LevelDef } from '../shared/types';
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; message: string };
@@ -66,6 +75,7 @@ export async function fetchInit(): Promise<{ data: InitResponse; offline: boolea
       progress: plan.levels.map(() => null),
       streak: { current: 0, best: 0, lastDay: 0 },
       herd: { today: 0, total: 0 },
+      farm: param === null && new URLSearchParams(window.location.search).get('farm') === 'preview' ? previewFarm() : null,
     },
   };
 }
@@ -97,4 +107,30 @@ export function postShare(day: number): Promise<ApiResult<ShareResponse>> {
 
 export function fetchLeaderboard(day: number): Promise<ApiResult<LeaderboardResponse>> {
   return call<LeaderboardResponse>(`/api/leaderboard?day=${day}`);
+}
+
+// ---------- player farms ----------
+
+const postJson = <T>(path: string, body: unknown) =>
+  call<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+export const postFarm = (req: FarmPublishRequest) => postJson<FarmPublishResponse>('/api/farms', req);
+export const postFarmComplete = (req: FarmCompleteRequest) => postJson<FarmCompleteResponse>('/api/farm-complete', req);
+export const fetchTopFarms = () => call<TopFarmsResponse>('/api/farms/top');
+
+/** ?farm=preview: what a player-farm post looks like, offline (a sample farm, nothing is saved). */
+function previewFarm(): FarmPlay {
+  const farm = blankFarm();
+  const par = solve(makeLevel(farmLevel(farm, 'preview')));
+  return {
+    farm: { ...farm, id: 'preview', author: 'farmhand', par: par?.moves.length ?? 10, createdAt: Date.now(), postId: null },
+    best: null,
+    rank: null,
+    players: 3,
+    top: [
+      { rank: 1, username: 'farmhand', moves: par?.moves.length ?? 10 },
+      { rank: 2, username: 'quiet_cow', moves: (par?.moves.length ?? 10) + 2 },
+      { rank: 3, username: 'hay_there', moves: (par?.moves.length ?? 10) + 5 },
+    ],
+  };
 }

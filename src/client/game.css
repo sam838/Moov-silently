@@ -1178,3 +1178,565 @@ body.card-open .hint {
 .controls.four .ctl.wait {
   min-width: 84px;
 }
+
+/* ---------- player farms: menu list, farm board, publish card ---------- */
+.menu {
+  touch-action: pan-y; /* the notice can grow past short screens */
+}
+.pf-head {
+  margin: 12px 0 4px;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.pf-list {
+  list-style: none;
+}
+.pf {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  width: 100%;
+  padding: 7px 4px;
+  text-align: left;
+  color: var(--ink);
+  border-bottom: 1px dashed rgba(43, 33, 23, 0.3);
+}
+.pf:active {
+  background: rgba(43, 33, 23, 0.08);
+}
+.pf-name {
+  font-weight: 800;
+  font-size: 16px;
+}
+.pf-by {
+  grid-row: 2;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.pf-votes {
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--barn);
+}
+.farm-title {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 1.1;
+  margin-bottom: 6px;
+}
+.menu-panel .farm-board {
+  color: var(--ink);
+}
+.menu-panel .farm-board li {
+  border-bottom-color: rgba(43, 33, 23, 0.25);
+}
+.menu-panel .farm-board li.me {
+  color: var(--barn);
+}
+.solo-tag {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--hay);
+}
+.btn.small {
+  display: inline-block;
+  width: auto;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+  margin-top: 4px;
+}
+.name-pick {
+  margin: 12px 0 6px;
+  padding: 10px 8px 12px;
+  border: 2px dashed rgba(43, 33, 23, 0.35);
+  border-radius: var(--cut);
+}
+.name-pick .farm-title {
+  margin: 2px 0 0;
+}
+.checking {
+  padding: 10px 0 6px;
+}
+.checking .moon {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  background: var(--moon);
+  box-shadow: 0 0 30px rgba(246, 239, 217, 0.55);
+  animation: checking-bob 1.4s ease-in-out infinite;
+}
+@keyframes checking-bob {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+/* ---------- farm editor: wooden sign on top, kraft tool tray below, the 3D board in between ---------- */
+.editor {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(10px + var(--safe-top)) 10px calc(10px + var(--safe-bottom));
+  pointer-events: none;
+}
+.editor > * {
+  pointer-events: auto;
+}
+.ed-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 4px;
+  border-radius: var(--cut);
+  background:
+    repeating-linear-gradient(177deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.06) 0 2px, transparent 2px 29px),
+    var(--plank);
+  border: 2px solid var(--plank-dark);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.1),
+    0 4px 0 var(--plank-dark),
+    0 10px 20px rgba(0, 0, 0, 0.35);
+}
+/* leave the corner to the mute button */
+.ed-top {
+  margin-right: 54px;
+}
+.ed-top .icon-btn {
+  color: var(--sign-ink);
+}
+.ed-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.ed-title b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 18px;
+  white-space: nowrap;
+}
+.ed-title span {
+  font-size: 12px;
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ed-place {
+  display: flex;
+  border: 2px solid var(--plank-dark);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ed-place button {
+  padding: 7px 10px;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--sign-ink);
+  background: rgba(0, 0, 0, 0.18);
+}
+.ed-place button[aria-checked='true'] {
+  background: var(--lantern);
+  color: #2b1a07;
+}
+.ed-tray {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 10px 10px 4px;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 25% 15%, rgba(255, 255, 255, 0.28), transparent 55%),
+    var(--kraft);
+  border-radius: 3px 5px 4px 6px;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5);
+}
+.ed-help {
+  min-height: 2.6em;
+  margin: 0 2px 8px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--ink-soft);
+}
+.ed-help.warn {
+  color: var(--barn);
+  font-weight: 700;
+}
+.ed-tools {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.ed-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 2px 5px;
+  border-radius: var(--cut);
+  border: 2px solid rgba(43, 33, 23, 0.25);
+  background: rgba(255, 255, 255, 0.25);
+  color: var(--ink);
+  transition: transform 70ms;
+}
+.ed-tool:active {
+  transform: translateY(2px);
+}
+.ed-tool[aria-pressed='true'] {
+  border-color: var(--lantern-edge);
+  background: var(--lantern);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3);
+}
+.ed-tool .lb {
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ed-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 8px;
+}
+.ed-actions .btn.ghost {
+  color: var(--ink);
+}
+#ed-test.blocked {
+  filter: saturate(0.4);
+  opacity: 0.8;
+}
+
+/* tool swatches: tiny painted tiles, the same colours as the board */
+.sw {
+  position: relative;
+  width: 28px;
+  height: 22px;
+  border-radius: 4px;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2);
+}
+.sw-grass {
+  background: radial-gradient(circle at 30% 40%, #5aa85a 0 2px, transparent 3px), radial-gradient(circle at 70% 65%, #3b7e40 0 2px, transparent 3px), var(--grass);
+}
+.sw-tall {
+  background: repeating-linear-gradient(90deg, #2c6a33 0 3px, #4f9a4a 3px 5px, transparent 5px 7px), #3b7e40;
+}
+.sw-hay {
+  background: linear-gradient(90deg, transparent 7px, #6b4a2e 7px 9px, transparent 9px 19px, #6b4a2e 19px 21px, transparent 21px), repeating-linear-gradient(0deg, #c9a03a 0 2px, var(--hay) 2px 5px);
+}
+.sw-fence {
+  background: linear-gradient(90deg, #7a5232 0 4px, transparent 4px 12px, #7a5232 12px 16px, transparent 16px 24px, #7a5232 24px), linear-gradient(0deg, transparent 5px, #93673f 5px 8px, transparent 8px 13px, #93673f 13px 16px, transparent 16px), #3b7e40;
+}
+.sw-pen {
+  background: radial-gradient(circle at 50% 55%, #d99a6c 0 5px, transparent 6px), #4f9a52;
+  outline: 3px solid #a0683b;
+  outline-offset: -3px;
+}
+.sw-start {
+  background: radial-gradient(circle at 38% 45%, #1d1d1f 0 3px, transparent 4px), radial-gradient(ellipse at 50% 50%, #f4f1ea 0 10px, transparent 11px), #4f9a52;
+}
+.sw-gate {
+  background: linear-gradient(90deg, #6b4a2e 0 4px, transparent 4px 24px, #6b4a2e 24px), linear-gradient(0deg, transparent 15px, #6b4a2e 15px 19px, transparent 19px), #8f6d49;
+}
+.sw-farmer {
+  background: radial-gradient(circle at 78% 70%, #ffd27a 0 3px, transparent 4px), repeating-linear-gradient(90deg, #962a20 0 2px, #c0392b 2px 5px), #c0392b;
+  border-radius: 50% 50% 4px 4px;
+}
+.sw-dog {
+  background: radial-gradient(circle at 30% 40%, #111 0 1.5px, transparent 2px), radial-gradient(circle at 62% 40%, #111 0 1.5px, transparent 2px), linear-gradient(90deg, #4a3020 0 5px, transparent 5px 23px, #4a3020 23px), #9c6b3f;
+  border-radius: 40% 40% 6px 6px;
+}
+.sw-erase {
+  background: linear-gradient(90deg, #f2a7b4 0 65%, #6f8fb8 65%);
+  transform: rotate(-12deg) scale(0.85);
+}
+@media (min-width: 760px) {
+  .ed-top {
+    max-width: 520px;
+  }
+}
+.pub-msg {
+  color: var(--barn);
+  font-weight: 700;
+}
+.pub-msg:empty {
+  display: none;
+}
+
+/* The menu may scroll on very short windows, but never shows a browser scroll bar over the farm. */
+.menu {
+  scrollbar-width: none;
+}
+.menu::-webkit-scrollbar {
+  display: none;
+}
+/* "Build your own farm" is a side door, not the main action: a slimmer button. */
+.menu-panel #build {
+  min-height: 42px;
+  margin-top: 6px;
+  font-size: 15px;
+}
+@media (min-width: 640px) and (orientation: landscape) {
+  .menu {
+    padding-top: calc(18px + var(--safe-top));
+    padding-bottom: calc(16px + var(--safe-bottom));
+  }
+  .menu-panel {
+    padding-top: 18px;
+  }
+}
+
+/* ---------- phones in portrait with a short screen: a compact notice so the farm keeps its window ---------- */
+@media (orientation: portrait) and (max-height: 760px) {
+  .menu {
+    gap: 8px;
+    padding-top: calc(10px + var(--safe-top));
+    padding-bottom: calc(10px + var(--safe-bottom));
+  }
+  .logo {
+    font-size: clamp(32px, 6.6vh, 48px);
+  }
+  .night {
+    margin-top: 8px;
+    font-size: 13px;
+  }
+  .menu-panel {
+    padding: 16px 14px 8px;
+  }
+  .mission {
+    font-size: 16px;
+  }
+  .menu-panel .plans {
+    margin-top: 4px;
+    font-size: 13.5px;
+    line-height: 1.35;
+  }
+  .menu-panel .twist {
+    margin-top: 6px;
+    padding: 5px 8px;
+    font-size: 13px;
+  }
+  /* stage tiles become one short row each: number and name side by side, stars underneath */
+  .stage-row {
+    margin: 10px 0 8px;
+    gap: 6px;
+  }
+  .stage-tile {
+    min-height: 0;
+    padding: 6px 7px 5px;
+    gap: 2px;
+  }
+  .stage-n {
+    font-size: 15px;
+  }
+  .stage-name {
+    font-size: 12px;
+  }
+  .stage-stars {
+    font-size: 11px;
+  }
+  .menu-panel .btn.big {
+    min-height: 48px;
+    font-size: 17px;
+    margin: 4px 0 4px;
+  }
+  .menu-panel #build {
+    min-height: 38px;
+    margin-top: 4px;
+    font-size: 14px;
+  }
+  .menu-panel .fine,
+  .menu-panel .status {
+    font-size: 12.5px;
+  }
+  .farm-title {
+    font-size: 22px;
+  }
+  .pf-head {
+    margin: 8px 0 2px;
+    font-size: 12px;
+  }
+  .pf {
+    padding: 4px;
+  }
+  .pf-name {
+    font-size: 14.5px;
+  }
+  .menu-panel .board li {
+    padding: 3px 4px;
+    font-size: 14px;
+  }
+}
+/* very small phones (iPhone SE 1st gen, small Androids) */
+@media (orientation: portrait) and (max-height: 600px) {
+  .menu-panel .plans {
+    display: none; /* the farmer says his plans out loud in the scene anyway */
+  }
+  .pf-by {
+    display: none;
+  }
+}
+
+/* ---------- landscape phones: a player-farm notice has a board too, so tighten it ---------- */
+@media (orientation: landscape) and (max-height: 520px) {
+  .farm-title {
+    font-size: 20px;
+    margin-bottom: 2px;
+  }
+  .pf-head {
+    margin: 6px 0 2px;
+    font-size: 11.5px;
+  }
+  .menu-panel .board {
+    margin: 2px 0 6px;
+  }
+  .menu-panel .board li {
+    padding: 2px 4px;
+    font-size: 13px;
+  }
+  .menu-panel .board li:nth-child(n + 3):not(.me) {
+    display: none; /* top two (and you) */
+  }
+  .pf-list li:nth-child(n + 3) {
+    display: none;
+  }
+  .pf-by {
+    display: none;
+  }
+  .menu-panel #build {
+    min-height: 36px;
+    font-size: 14px;
+  }
+  .menu-panel .fine {
+    font-size: 12px;
+  }
+}
+
+/* ---------- editor on landscape screens: the tool tray becomes a left column, the board fills the right ---------- */
+@media (orientation: landscape) and (min-width: 640px) {
+  .ed-top {
+    max-width: min(520px, calc(100% - 64px));
+  }
+  .ed-tray {
+    position: absolute;
+    left: 10px;
+    bottom: calc(10px + var(--safe-bottom));
+    width: min(380px, 46vw);
+    margin: 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .ed-top {
+    padding: 3px 8px 3px 2px;
+  }
+  .ed-title span {
+    display: none;
+  }
+  .ed-tray {
+    padding: 8px 8px 2px;
+  }
+  .ed-help {
+    min-height: 0;
+    margin-bottom: 6px;
+    font-size: 12.5px;
+  }
+  .ed-tools {
+    gap: 4px;
+  }
+  .ed-tool {
+    padding: 4px 1px 3px;
+    gap: 1px;
+  }
+  .ed-tool .sw {
+    width: 22px;
+    height: 17px;
+  }
+  .ed-tool .lb {
+    font-size: 10.5px;
+  }
+  .ed-actions .btn {
+    min-height: 40px;
+    font-size: 15px;
+    margin-top: 6px;
+  }
+}
+
+/* ---------- portrait: title and notice centred together; the farm fills the screen behind them ---------- */
+@media (orientation: portrait) {
+  .menu {
+    justify-content: flex-start;
+  }
+  /* auto margins centre the block but still scroll from the top if a tiny screen can't fit it */
+  .menu > :first-child {
+    margin-top: auto;
+  }
+  .menu > :last-child {
+    margin-bottom: auto;
+  }
+}
+@media (orientation: portrait) {
+  /* the farm becomes a dimmed backdrop, so the title and the night line read over anything */
+  .menu {
+    background: radial-gradient(ellipse 120% 70% at 50% 45%, rgba(6, 10, 20, 0.55), rgba(6, 10, 20, 0.25));
+  }
+  .night {
+    text-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.9),
+      0 0 10px rgba(0, 0, 0, 0.6);
+  }
+}
+@media (orientation: portrait) {
+  /* centred block, centred words */
+  .menu-title {
+    padding: 4px 8px 0;
+    text-align: center;
+  }
+  .logo {
+    align-items: center;
+    transform-origin: center bottom;
+  }
+  .logo span:last-child {
+    margin-left: 0.4em; /* a small stagger keeps the hand-painted sign feel */
+  }
+  .night {
+    text-wrap: balance;
+  }
+  .menu-panel {
+    text-align: center;
+  }
+  .mission,
+  .menu-panel .plans {
+    text-wrap: balance;
+  }
+  .menu-panel .twist {
+    border-left: 0;
+    border-top: 3px solid var(--barn);
+  }
+  .menu-panel .status {
+    justify-content: center;
+  }
+  .stage-tile {
+    align-items: center;
+    text-align: center;
+  }
+  .stage-name {
+    min-height: 0;
+  }
+  .menu-panel .board {
+    text-align: left;
+  }
+}

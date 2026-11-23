@@ -54,6 +54,8 @@ export type StageOptions = {
   intro?: boolean;
   /** Where tonight happens (looks only, default the farm). */
   place?: Place;
+  /** Farm editor: like demo (guards walk their paths, no input) but Bessie stays on her start and nobody talks. */
+  preview?: boolean;
 };
 
 export type StageEvents = {
@@ -177,6 +179,7 @@ export class Stage {
   private landed = false;
   private lanternGain = 1;
   private demo = false;
+  private preview = false;
   private demoT = 0;
   private nextDemoTick = 0;
   private shown: State; // state the actors are showing (may be a caught state not in history)
@@ -196,7 +199,8 @@ export class Stage {
     private excuse: string,
     opts: StageOptions = {}
   ) {
-    this.demo = opts.demo ?? false;
+    this.preview = opts.preview ?? false;
+    this.demo = (opts.demo ?? false) || this.preview;
     this.fx = fxFor(world);
     this.level = makeLevel(def);
     const L = this.level;
@@ -206,7 +210,7 @@ export class Stage {
     world.setScenery(this.board.size.w, this.board.size.d, opts.place);
     world.fit(this.board.size.w, this.board.size.d);
 
-    this.bessie = this.makeActor(makeCow(lookFor('Bessie', 0)), this.demo ? this.hideSpot() : L.start, Math.PI);
+    this.bessie = this.makeActor(makeCow(lookFor('Bessie', 0)), this.demo && !this.preview ? this.hideSpot() : L.start, Math.PI);
     L.pens.forEach((p, i) => {
       const a = this.makeActor(makeCow(lookFor(L.friends[i] ?? '', i)), p, 0);
       a.baseScale = ACTOR_SCALE * 0.92;
@@ -344,6 +348,7 @@ export class Stage {
   }
 
   private startChatter() {
+    if (this.preview) return;
     const L = this.level;
     const opener = this.demo ? 'I am grass.' : pick(LINES.start);
     window.setTimeout(() => !this.disposed && this.bubbles.say(this.bessie.obj, opener, { ms: 2400 }), 150);
@@ -551,7 +556,7 @@ export class Stage {
     }
 
     // Idle chatter
-    if (this.mode === 'play' && now > this.nextIdle && now - this.lastInput > 6000) {
+    if (this.mode === 'play' && !this.preview && now > this.nextIdle && now - this.lastInput > 6000) {
       this.nextIdle = now + 8000 + Math.random() * 6000;
       this.idleChatter();
     }

@@ -28,6 +28,7 @@ import {
   submitDayTime,
   takeRun,
 } from '../scores';
+import { farmForPost } from './farms';
 
 export const api = new Hono();
 
@@ -56,11 +57,12 @@ api.get('/init', async (c) => {
     const day = dayNumber(now);
     const plan = planForDay(day);
     const { userId } = context;
-    const [username, progress, streak, herd] = await Promise.all([
+    const [username, progress, streak, herd, farm] = await Promise.all([
       currentUsername(),
       userId ? getProgress(userId, day) : Promise.resolve(Array.from({ length: STAGES }, () => null)),
       userId ? getStreak(userId, day) : Promise.resolve(emptyStreak),
       getHerd(day),
+      farmForPost().catch(() => null),
     ]);
     return c.json<InitResponse>({
       type: 'init',
@@ -73,6 +75,7 @@ api.get('/init', async (c) => {
       progress,
       streak,
       herd,
+      farm,
     });
   } catch (error) {
     console.error('API init error:', error);
