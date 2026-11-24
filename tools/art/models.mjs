@@ -8,6 +8,9 @@ import { mapModels } from './map.mjs';
 import { desertModels } from './desert.mjs';
 import { moonModels } from './moon.mjs';
 import { seaModels } from './sea.mjs';
+import { styleModels } from './style.mjs';
+import { propModels } from './props.mjs';
+import { farm2Models } from './farm2.mjs';
 
 const repo = process.argv[2];
 const preview = path.join(path.dirname(fileURLToPath(import.meta.url)), 'tex');
@@ -350,7 +353,41 @@ const scarecrow = {
   ])],
 };
 
-const all = [hay, goathorns, fence, gate, pen, tree, barn, cow, farmer, dog, goat, scarecrow, ...mapModels, ...desertModels, ...moonModels, ...seaModels];
+// ---------------- the golden cowbell (daily bonus) ----------------
+// Bessie's own bell, blown up and gilded, with a red ribbon. Light from the upper left: lit rims top/left.
+const GB = H({ gold: '#f2c230', lit: '#ffe78a', shine: '#fffbe0', dark: '#b8860b', deep: '#7d5a08', ribbon: '#c8352e', ribbonDark: '#8f2420', iron: '#4a4038' });
+const gilt = (p) => {
+  p.fill(GB.gold);
+  p.bevel(GB.lit, GB.dark);
+  if (p.side) {
+    p.col(0, GB.lit, 0.7);
+    // a vertical shine streak on the front-left faces
+    if (p.f === 'south' || p.f === 'west') { const x = Math.max(1, Math.floor(p.w * 0.25)); p.col(x, GB.shine, 0.85); }
+  }
+  if (p.f === 'down') p.fill(GB.deep);
+};
+const goldbell = {
+  name: 'goldbell', seed: 777,
+  // A real cowbell: a flattened box that tapers to the top, flat cap, a loop for the strap, clapper below.
+  // Small steps between the slabs so it reads as one smooth taper, not a stack.
+  root: [g('bell', [0, 0, 0], [
+    c('mouth', [-3.6, 0, -2.6], [7.2, 1, 5.2], (p) => { gilt(p); if (p.side) p.fill(GB.dark); if (p.side) p.top(1, GB.gold); }),
+    c('body_1', [-3.3, 1, -2.35], [6.6, 2, 4.7], gilt),
+    c('body_2', [-2.95, 3, -2.1], [5.9, 2, 4.2], gilt),
+    c('body_3', [-2.6, 5, -1.85], [5.2, 1.5, 3.7], gilt),
+    c('cap', [-2.8, 6.5, -2.05], [5.6, 0.8, 4.1], (p) => { p.fill(GB.dark); p.top(1, GB.gold); if (p.f === 'up') { p.fill(GB.gold); p.bevel(GB.lit, GB.dark); } }),
+    c('post_l', [-1.6, 7.3, -0.45], [0.9, 1.4, 0.9], (p) => { p.fill(GB.dark); p.col(0, GB.gold); }),
+    c('post_r', [0.7, 7.3, -0.45], [0.9, 1.4, 0.9], (p) => p.fill(GB.dark)),
+    c('bar', [-1.6, 8.7, -0.45], [3.2, 0.9, 0.9], (p) => { p.fill(GB.gold); p.bottom(1, GB.dark); }),
+    // a red ribbon bow on the front: it's a prize
+    c('bow_l', [-2.4, 4.6, 1.95], [2.1, 1.5, 0.5], (p) => { p.fill(GB.ribbon); p.bevel(null, GB.ribbonDark); }, { rot: [0, 0, 16], origin: [-0.4, 5.3, 2.2] }),
+    c('bow_r', [0.3, 4.6, 1.95], [2.1, 1.5, 0.5], (p) => { p.fill(GB.ribbon); p.bevel(null, GB.ribbonDark); }, { rot: [0, 0, -16], origin: [0.4, 5.3, 2.2] }),
+    c('knot', [-0.5, 4.9, 2.05], [1, 0.9, 0.6], (p) => p.fill(GB.ribbonDark)),
+    c('clapper', [-0.6, -0.9, -0.6], [1.2, 1.1, 1.2], (p) => { p.fill(GB.iron); p.top(1, GB.deep); }),
+  ])],
+};
+
+const all = [hay, goathorns, fence, gate, pen, tree, barn, cow, farmer, dog, goat, scarecrow, goldbell, ...mapModels, ...desertModels, ...moonModels, ...seaModels, ...styleModels, ...propModels, ...farm2Models];
 // node models.mjs <repo> [name,name,...]: build only those (so models hand-edited in Blockbench are never overwritten).
 const only = process.argv[3] ? new Set(process.argv[3].split(',')) : null;
 for (const m of all) {

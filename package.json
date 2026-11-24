@@ -15,7 +15,7 @@
     "test:types": "tsc --build",
     "test:unit": "vitest run",
     "test": "vitest run",
-    "generate-levels": "tsx tools/generate-levels.ts --days 40 --seed 7",
+    "generate-levels": "tsx tools/generate-levels.ts --days 40 --seed 7 && tsx tools/make-cardboard.ts && tsx tools/place-bells.ts",
     "validate-levels": "tsx tools/validate-levels.ts",
     "check-levels": "tsx tools/validate-levels.ts --check"
   },

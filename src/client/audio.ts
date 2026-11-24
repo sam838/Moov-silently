@@ -203,4 +203,11 @@ export const sfx = {
   tap(): void {
     tone(880, 0.05, { type: 'sine', vol: 0.05 });
   },
+  /** The golden cowbell: a big bright clang (two inharmonic partials, like a real bell) and a shimmer. */
+  bell(): void {
+    tone(1318, 0.9, { type: 'sine', vol: 0.13 });
+    tone(3296, 0.5, { type: 'sine', vol: 0.05 });
+    tone(1976, 0.7, { type: 'triangle', vol: 0.05, delay: 0.01 });
+    [2637, 3136, 3951].forEach((f, i) => tone(f, 0.18, { type: 'sine', vol: 0.03, delay: 0.12 + i * 0.07 }));
+  },
 };

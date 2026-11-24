@@ -48,7 +48,7 @@ describe('flickering lantern', () => {
   });
   it('the dark turns are the gap you slip through', () => {
     expect(run(L, ['up']).caught?.by).toBe('farmer'); // lantern on: spotted
-    expect(replay(L, ['wait', 'wait', 'up', 'up'])).toEqual({ won: true, moves: 4 });
+    expect(replay(L, ['wait', 'wait', 'up', 'up'])).toMatchObject({ won: true, moves: 4 });
     expect(solve(L)!.moves.length).toBe(4);
   });
 });

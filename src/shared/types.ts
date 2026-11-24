@@ -12,7 +12,7 @@ export const PLACES: readonly Place[] = ['farm', 'desert', 'moon', 'sea'];
 export const isPlace = (v: unknown): v is Place => PLACES.some((p) => p === v);
 
 /** Nightly twist (see MOO-VE-QUIETLY.md §4 "Twists"). */
-export type Twist = 'none' | 'sleeper' | 'flicker' | 'sneeze' | 'scarecrow' | 'goat';
+export type Twist = 'none' | 'sleeper' | 'flicker' | 'sneeze' | 'scarecrow' | 'goat' | 'cardboard';
 
 export type GuardDef = {
   kind: GuardKind;
@@ -38,6 +38,11 @@ export type LevelDef = {
   sneezeEvery?: number;
   /** Hay bales Bessie carries and can drop next to her (blocks light and walking). */
   bales?: number;
+  /**
+   * Tonight's golden cowbell (the daily bonus, on one stage a night): Bessie steps on this tile and still
+   * escapes to take it home. Off the best route on purpose, so it costs a few extra moves.
+   */
+  bell?: RC;
 };
 
 export type Level = LevelDef & {
@@ -77,6 +82,8 @@ export type Caught = {
   cow: number; // 0 = Bessie, 1.. = followers
   /** The Goat caused it this turn (popped out of the hay or ate the cover). */
   goat?: boolean;
+  /** She was "hiding" in cardboard grass (K): the farmer's painted trap. */
+  fake?: boolean;
 };
 
 export type StepResult =

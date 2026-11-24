@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { blocks, tileAt, wakeTiles } from '../../shared/logic';
 import type { Level, MoveDir, Place, RC } from '../../shared/types';
-import { modelMesh } from '../actors/assets';
+import { modelCopy, modelMesh, type ModelName } from '../actors/assets';
 import { makeFence, makeGate, makeHay, makePen, mat, rbox } from '../actors/models';
 import { WORLD_LOOK } from '../look';
 import { PLACE_LOOKS } from './places';
@@ -18,6 +18,8 @@ export type Board = {
   /** Sneeze twist: tiles within earshot of the sneezy friend (shown the turn before she sneezes). */
   setEarshot: (tiles: Set<string>) => void;
   pens: THREE.Group[];
+  /** Cardboard-grass twist: the cutout on tile r,c falls flat (it fooled nobody but you). */
+  topple: (p: RC) => void;
   gate: THREE.Group;
   pickables: THREE.Object3D[];
   size: { w: number; d: number };
@@ -94,8 +96,8 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
     for (let c = 0; c < L.cols; c++) {
       const ch = L.map[r]?.[c] ?? '.';
       // No board in the world look: only hiding spots and the way out are marked on the ground.
-      if ((WORLD_LOOK || look.water) && ch !== 'T' && ch !== 'E') continue;
-      if (look.water && ch === 'T') continue; // at sea the seaweed itself marks a hiding spot
+      if ((WORLD_LOOK || look.water) && ch !== 'T' && ch !== 'K' && ch !== 'E') continue;
+      if (look.water && (ch === 'T' || ch === 'K')) continue; // at sea the seaweed itself marks a hiding spot
       cells.push({ cell: [r, c], ch });
     }
   }
@@ -124,7 +126,7 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
     const turn = new THREE.Quaternion().setFromAxisAngle(UP, (quarter * Math.PI) / 2);
     slots.push({ mesh, idx, cell, turn });
     mesh.setMatrixAt(idx, m4.compose(new THREE.Vector3(c - ox, tileY, r - oz), turn, one));
-    mesh.setColorAt(idx, tileCol.setHex(ch === '#' ? tint.fence : ch === 'E' ? tint.exit : ch === 'T' ? tint.tall : (r + c) % 2 ? tint.a : tint.b));
+    mesh.setColorAt(idx, tileCol.setHex(ch === '#' ? tint.fence : ch === 'E' ? tint.exit : ch === 'T' || ch === 'K' ? tint.tall : (r + c) % 2 ? tint.a : tint.b));
   }
   for (const t of tileMeshes) {
     t.receiveShadow = true;
@@ -136,6 +138,9 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
   const props: { obj: THREE.Object3D; delay: number }[] = [];
   let gate = new THREE.Group();
   const hayProps: THREE.Group[] = [];
+  /** Cardboard-grass cutouts by tile key, and when each started falling over. */
+  const cards = new Map<string, THREE.Group>();
+  const toppled = new Map<string, number>();
   const fences = new Set<THREE.Object3D>();
   const grassPositions: THREE.Vector3[] = [];
   const grassCells: RC[] = [];
@@ -174,6 +179,12 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
       } else if (ch === 'T') {
         grassPositions.push(at);
         grassCells.push([r, c]);
+      } else if (ch === 'K') {
+        const card = makeCardboard(look.tall, look.water ? -0.6 : at.y, look.water ? 1.35 : 1);
+        card.position.set(at.x, 0, at.z);
+        group.add(card);
+        cards.set(`${r},${c}`, card);
+        props.push({ obj: card, delay: introDelay([r, c]) + INTRO_PROP_DELAY });
       }
     }
   }
@@ -415,7 +426,27 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
     lightLayer.visible = true;
   };
 
+  const topple = (p: RC) => {
+    const k = `${p[0]},${p[1]}`;
+    if (cards.has(k) && !toppled.has(k)) toppled.set(k, performance.now());
+  };
+
   const update = (time: number) => {
+    // Cardboard grass sways like paper; a toppled one falls flat on its back.
+    let ci = 0;
+    for (const [k, card] of cards) {
+      const t0 = toppled.get(k);
+      const panel = card.children[0];
+      if (panel) {
+        if (t0 === undefined) {
+          panel.rotation.x = Math.sin(time * 2.1 + ci * 1.3) * 0.07;
+        } else {
+          const f = Math.min(1, (performance.now() - t0) / 450);
+          panel.rotation.x = -(Math.PI / 2) * f * f;
+        }
+      }
+      ci++;
+    }
     if (introT0 >= 0) {
       const t = performance.now() - introT0;
       applyIntro(t);
@@ -430,16 +461,15 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
     stripes.offset.x = (time * 0.15) % 1; // stripes slowly drift: "this is coming"
     earMat.opacity = 0.55 + 0.4 * pulse;
 
-    // Hay floats on the Moon and rocks in the current under water (the model inside each bale moves,
-    // so the bale itself stays on its tile).
-    if (place === 'moon' || place === 'sea') {
+    // Hay rocks in the current under water (the model inside each bale moves, so the bale itself stays on
+    // its tile). On the Moon it just sits on the dust: low gravity, not no gravity.
+    if (place === 'sea') {
       hayProps.forEach((h, i) => {
         const inner = h.children[0];
         if (!inner) return;
         const ph = i * 1.9;
-        inner.position.y = place === 'moon' ? 0.95 + Math.sin(time * 0.8 + ph) * 0.2 : Math.sin(time * 1.4 + ph) * 0.025;
-        inner.rotation.z = Math.sin(time * (place === 'moon' ? 0.4 : 1.2) + ph) * (place === 'moon' ? 0.22 : 0.06);
-        inner.rotation.x = place === 'moon' ? Math.sin(time * 0.3 + ph) * 0.15 : 0;
+        inner.position.y = Math.sin(time * 1.4 + ph) * 0.025;
+        inner.rotation.z = Math.sin(time * 1.2 + ph) * 0.06;
       });
     }
 
@@ -487,6 +517,7 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
     setRings,
     setEarshot,
     pens,
+    topple,
     gate,
     pickables,
     size: { w: L.cols + 0.5, d: L.rows + 0.5 },
@@ -495,6 +526,37 @@ export function buildBoard(L: Level, place: Place = 'farm'): Board {
     playIntro,
     endIntro,
   };
+}
+
+const STAND_MAT = new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.9 });
+const STAND_GEO = new THREE.BoxGeometry(0.05, 0.42, 0.05);
+const BACK_MAT = new THREE.MeshStandardMaterial({ color: 0xb08a5a, roughness: 1 });
+/**
+ * Cardboard grass: the place's own hiding-spot clump, squashed flat into a painted cutout, glued to a
+ * brown cardboard back and propped up on a little wooden stand. The tells: it's flat, and it has a stand.
+ * children[0] is the panel (it sways, and falls over backwards when it gets someone caught).
+ */
+function makeCardboard(tall: ModelName, baseY: number, tallScale: number): THREE.Group {
+  const g = new THREE.Group();
+  const panel = new THREE.Group();
+  panel.position.y = baseY;
+  const art = modelCopy(tall);
+  if (art) {
+    art.scale.set(0.95, 0.9 * tallScale, 0.08); // flat as a sheet
+    panel.add(art);
+  }
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.62 * tallScale, 0.02), BACK_MAT);
+  back.position.set(0, 0.31 * tallScale, -0.05);
+  back.castShadow = true;
+  panel.add(back);
+  g.add(panel);
+  // the stand: a leg propping the card up from behind
+  const leg = new THREE.Mesh(STAND_GEO, STAND_MAT);
+  leg.position.set(0, baseY + 0.18, -0.2);
+  leg.rotation.x = 0.5;
+  leg.castShadow = true;
+  g.add(leg);
+  return g;
 }
 
 function makeRing(geo: THREE.RingGeometry) {

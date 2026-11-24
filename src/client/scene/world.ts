@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { modelCopy, modelMesh, type ModelName } from '../actors/assets';
 import type { Place } from '../../shared/types';
 import { makeBarn, makeTree } from '../actors/models';
-import { WORLD_GROUND_Y, WORLD_LOOK } from '../look';
+import { SCENERY_V2, WORLD_GROUND_Y, WORLD_LOOK } from '../look';
 import { DEFAULT_MOOD, PLACE_LOOKS } from './places';
 
 /** Height of the meadow around the board (the world look raises it to meet the field). */
@@ -30,6 +30,13 @@ export type World = {
   /** Re-fit the camera to a board of size w × d (tiles), keeping it inside the safe area. */
   fit: (w: number, d: number) => void;
   setSafeArea: (topPx: number, bottomPx: number, leftPx?: number, rightPx?: number) => void;
+  /**
+   * Main menu: frame the farm (its fence, and the gate's posts) between two screen lines, centred left to
+   * right, `gapPx` from each line, as big as fits (`sidePx` from the screen edges). The camera holds still.
+   * Returns where the farm landed (CSS px), so the menu can close in on it when the screen is taller than
+   * the farm needs. setSafeArea leaves this mode.
+   */
+  frameBetween: (topPx: number, bottomPx: number, gapPx: number, sidePx: number) => { top: number; bottom: number };
   /** Slow idle camera sway (used behind the main menu). */
   setDrift: (on: boolean) => void;
   /** Register a per-frame callback; returns an unsubscribe function. */
@@ -256,14 +263,21 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const rotor = o.getObjectByName('rotor');
       if (rotor) rotors.push(rotor);
     };
-    const FLOAT_ON_MOON = new Set<string>(['cheese', 'rock']);
-    const BOB_AT_SEA = new Set<string>(['buoy', 'sailboat', 'rowboat']);
+    // (Nothing floats on the Moon: low gravity still holds things down.)
+    const FLOAT_ON_MOON = new Set<string>([]);
+    const BOB_AT_SEA = new Set<string>(['buoy', 'sailboat', 'rowboat', 'barrel', 'crate', 'lifering', 'driftlog']);
+    // How far floating junk sits down in the water (it's authored standing on the ground).
+    const SINK: Partial<Record<string, number>> = { barrel: 0.24, crate: 0.17 };
     const put = (name: ModelName, x: number, z: number, r: number, turn = rnd() * Math.PI * 2, scale = 1) => {
       const o = modelCopy(name);
       if (!o) return;
       add(o, x, z, r, turn, scale);
       if (place === 'moon' && FLOAT_ON_MOON.has(name)) floaters.push({ obj: o, base: GROUND_Y + 0.8 + rnd() * 2.2, phase: rnd() * 10, how: 'float' });
-      if (place === 'sea' && BOB_AT_SEA.has(name)) floaters.push({ obj: o, base: baseY, phase: rnd() * 10, how: 'sway' });
+      if (place === 'sea' && BOB_AT_SEA.has(name)) {
+        const base = baseY - (SINK[name] ?? 0) * scale;
+        o.position.y = base;
+        floaters.push({ obj: o, base, phase: rnd() * 10, how: 'sway' });
+      }
     };
 
     // The home corner, behind the board on the left: the main building and what stands around it
@@ -274,15 +288,102 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     const homeTurn = 0.5;
     const nearHome = (lx: number, lz: number) =>
       new THREE.Vector3(lx, 0, lz).applyAxisAngle(UP, homeTurn).add(new THREE.Vector3(homeX, 0, homeZ));
-    if (sc.home.model === 'barn') add(makeBarn(), homeX, homeZ, sc.home.r, homeTurn, 1);
+    // The farm laid out like a real little farm instead of scattered props (?scenery=v1: the old scatter).
+    const planned = place === 'farm' && SCENERY_V2;
+    if (planned) {
+      // (the barn and what stands by it are placed by layoutFarm, beside the crop field)
+    } else if (sc.home.model === 'barn') add(makeBarn(), homeX, homeZ, sc.home.r, homeTurn, 1);
     else put(sc.home.model, homeX, homeZ, sc.home.r, homeTurn);
-    for (const n of sc.nearHome) {
+    for (const n of planned ? [] : sc.nearHome) {
       const at = nearHome(n.at[0], n.at[1]);
       put(n.model, at.x, at.z, n.r, n.turn === 'random' ? rnd() : homeTurn + n.turn);
     }
 
+    if (planned) layoutFarm();
+    function layoutFarm() {
+      const fx = w / 2 + 0.25; // just outside the fence
+      const fz = d / 2 + 0.25;
+      const Q = Math.PI / 2;
+      // The barn stands at the head of the crop field, square to the farm, its doors looking across the
+      // path at the field in the middle.
+      const barnX = -fx - 2.35;
+      const barnZ = -fz + 1.1;
+      add(makeBarn(), barnX, barnZ, 1.3, Q, 1);
+      // the silo stands right beside the barn, level with its front, so the camera sees them side by side;
+      // the trough by its back wall
+      put('silo', barnX - 1.6, barnZ + 0.55, 0.6, rnd());
+      put('trough', barnX - 1.55, barnZ - 0.75, 0.5, Q);
+      // Dirt paths: one round the field (back and both sides), joined at the corners; out the barn doors.
+      for (let x = -fx - 0.85; x <= fx + 3.2; x += 1) put('dirt', x, -fz - 0.75, 0.5, 0);
+      for (let z = -fz + 0.25; z <= fz + 0.5; z += 1) put('dirt', -fx - 0.85, z, 0.5, 0);
+      // Crop fields on the left: three columns of plots, grouped by crop, a scarecrow keeping watch.
+      const crops: ModelName[] = ['plot_wheat', 'plot_wheat', 'plot_wheat', 'plot_carrot', 'plot_carrot', 'plot_cabbage', 'plot_cabbage', 'plot_corn', 'plot_corn', 'plot_corn'];
+      // the field starts below the barn (the barn and silo stand at the back-left corner)
+      const fieldZ = barnZ + 1.9;
+      const rowsN = Math.max(3, Math.floor(fz + 0.5 - fieldZ));
+      for (let i = 0; i < rowsN; i++) {
+        const z = fieldZ + i;
+        const crop = crops[Math.floor((i / rowsN) * crops.length)] ?? 'plot_wheat';
+        for (let k = 0; k < 3; k++) put(crop, -fx - 2 - k, z, 0.5, 0);
+      }
+      put('scarecrow', -fx - 3, fieldZ + Math.floor(rowsN / 2), 0.3, Math.PI * 0.85, 0.95);
+      // the field's edges: a stone wall on the far side, a hedge along the front
+      for (let i = 0; i < rowsN; i++) put('stonewall', -fx - 4.75, fieldZ + i, 0.3, Q);
+      for (let k = 0; k < 3; k++) put('stonewall', -fx - 2 - k, fieldZ - 0.65, 0.3, 0);
+      for (let k = 0; k < 3; k++) put('hedge', -fx - 2 - k, fieldZ + rowsN - 0.35, 0.3, 0);
+      // The orchard on the right: apple trees in neat rows, a path between them and the fence.
+      for (let z = -fz + 0.25; z <= fz + 0.5; z += 1) put('dirt', fx + 0.85, z, 0.5, 0);
+      // The homestead on the right, along the road down the farm's right side: the tool shed at the end of
+      // the back path, then the farmer's house standing right at the roadside (porch step on the road, lit
+      // windows: he's up late), his dog house and his shipping bin either side of the porch.
+      const F = -Q; // facing the farm (-x), across the road
+      const road = fx + 0.85; // the road's centre (tiles are 1 wide)
+      const shedX = fx + 3.3;
+      const shedZ = -fz + 0.4;
+      put('shed', shedX, shedZ, 1.1, 0);
+      put('wheelbarrow', shedX + 1.5, shedZ + 1.2, 0.3, 0.6);
+      // The house: its porch step (1.41 tiles in front of its middle) ends exactly at the road's edge.
+      const houseX = road + 0.5 + 1.41;
+      const houseZ = -fz + 3.6;
+      put('farmhouse', houseX, houseZ, 1.2, F);
+      put('doghouse', road + 0.95, houseZ - 1.55, 0.35, F);
+      put('shippingbin', road + 0.85, houseZ + 1.5, 0.35, F);
+      for (let i = 0; i < 3; i++) put('pumpkin', road + 1.4 + i * 0.4, houseZ + 1.85 + (i % 2) * 0.25, 0.2, rnd() * 6, 0.8);
+      // Beside the house: the pond, and below it the farmer's flower garden, right on the roadside:
+      // tulip beds with a row of sunflowers at the back, a hedge round its outer edges.
+      const gardenZ = houseZ + 2.55;
+      const gardenRows = Math.max(2, Math.floor(fz + 0.6 - gardenZ));
+      // the pond just below the flower garden, past its bottom hedge, centred on the garden
+      put('pond', road + 2, gardenZ + gardenRows + 0.65, 1.3, 0);
+      for (let i = 0; i < gardenRows; i++) {
+        for (let k = 0; k < 3; k++) put(k === 2 ? 'sunflowers' : 'flowerbed', road + 1 + k, gardenZ + i, 0.5, (i + k) % 2 ? Math.PI : 0);
+        put('hedge', road + 3.75, gardenZ + i, 0.3, Q);
+      }
+      for (let k = 0; k < 3; k++) put('hedge', road + 1 + k, gardenZ + gardenRows - 0.35, 0.3, 0);
+      // Woods round the edges: trees in clumps, framing the farm (not dotted everywhere).
+      const woods: [number, number][] = [
+        [-fx - 8, -fz - 2], [-fx - 8.5, fz - 1], [fx + 9, -fz - 1], [fx + 9.5, fz + 1], [0, -fz - 6.5], [-fx - 3, -fz - 6], [fx + 4, -fz - 6.5],
+      ];
+      for (const [cx, cz] of woods) {
+        for (let i = 0, tries = 0; i < 8 && tries < 60; tries++) {
+          const x = cx + (rnd() - 0.5) * 4;
+          const z = cz + (rnd() - 0.5) * 3.5;
+          if (!offBoard(x, z, 0.9) || !isClear(x, z, 0.5) || cameraSide(x, z)) continue;
+          const t = makeTree(0.9 + rnd() * 0.6);
+          add(t, x, z, 0.5, rnd() * Math.PI, t.scale.x);
+          i++;
+        }
+      }
+      // A few flowers along the paths.
+      for (let i = 0; i < 10; i++) {
+        const z = -fz + rnd() * (d + 0.5);
+        const side = rnd() < 0.5 ? -fx - 1.35 : fx + 1.35;
+        if (isClear(side, z, 0.15)) put('flowers', side, z, 0.15, rnd() * 6, 0.8);
+      }
+    }
+
     // Small things in a ring close around the board, where the camera can see them.
-    for (const it of sc.ring) {
+    for (const it of planned ? [] : sc.ring) {
       const [lo, hi] = it.scale;
       for (let tries = 0, n = 0; tries < 200 && n < it.count; tries++) {
         const x = (rnd() - 0.5) * (w + 7);
@@ -292,8 +393,35 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         n++;
       }
     }
+    // Little scenes around the farm: a few props together, turned as one, never in front of the camera.
+    for (const sp of planned ? [] : sc.spots) {
+      for (let n = 0, tries = 0; n < sp.count && tries < 300; tries++) {
+        const x = (rnd() - 0.5) * (w + 15);
+        const z = (rnd() - 0.5) * (d + 11) - 1;
+        if (!offBoard(x, z, sp.r + 0.8) || cameraSide(x, z) || !isClear(x, z, sp.r)) continue;
+        taken.push({ x, z, r: sp.r });
+        const turn = rnd() * Math.PI * 2;
+        for (const it of sp.items) {
+          const at = new THREE.Vector3(it.at[0], 0, it.at[1]).applyAxisAngle(UP, turn);
+          put(it.model, x + at.x, z + at.z, 0.01, turn + (it.turn ?? (rnd() - 0.5) * 0.5), it.scale ?? 1);
+        }
+        n++;
+      }
+    }
+    // More small things, spread wider than the ring: they fill the edges of wide screens.
+    for (const it of planned ? [] : sc.wide) {
+      const [lo, hi] = it.scale;
+      for (let tries = 0, n = 0; tries < 300 && n < it.count; tries++) {
+        const x = (rnd() - 0.5) * (w + 24);
+        const z = (rnd() - 0.5) * (d + 16) - 1;
+        if (!offBoard(x, z, 2.2 + it.r) || !isClear(x, z, it.r) || (!it.low && cameraSide(x, z))) continue;
+        put(it.model, x, z, it.r, rnd() * Math.PI * 2, lo + rnd() * (hi - lo));
+        n++;
+      }
+    }
+
     // Big things far out behind the board; the fog turns them into a skyline.
-    if (sc.far) {
+    if (sc.far && !planned) {
       const [lo, hi] = sc.far.scale;
       for (let i = 0, tries = 0; i < sc.far.count && tries < 60; tries++) {
         const a = Math.PI * (1.08 + rnd() * 0.84);
@@ -309,7 +437,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     // The "trees": pines, saguaros, crystal spires, kelp.
     let placed = 0;
     const [tLo, tHi] = sc.tall.scale;
-    for (let tries = 0; tries < 400 && placed < sc.tall.count; tries++) {
+    for (let tries = 0; tries < 400 && placed < (planned ? 0 : sc.tall.count); tries++) {
       const x = (rnd() - 0.5) * 26;
       const z = (rnd() - 0.5) * 26 - 3;
       if (!offBoard(x, z, 0.9) || !isClear(x, z, 0.45)) continue;
@@ -457,6 +585,9 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let safeRight = 12;
   let drift = false;
   let driftClock = 0;
+  /** Main-menu framing (frameBetween), or null for the usual safe-area fit. */
+  let frame: { top: number; bottom: number; gap: number; side: number } | null = null;
+  let framed = { top: 0, bottom: 0 };
   let boardW = 7.5;
   let boardD = 9.5;
   let focusObj: THREE.Object3D | null = null;
@@ -512,19 +643,37 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     corners.length = 0;
     const viewD = following() && camera.aspect >= 1 ? FOLLOW_ROWS : boardD;
     const viewW = following() && camera.aspect < 1 ? FOLLOW_COLS : boardW;
-    for (const x of [-viewW / 2, viewW / 2])
-      for (const y of [-0.2, 0.9])
-        for (const z of [-viewD / 2 - 0.4, viewD / 2]) corners.push(new THREE.Vector3(x, y, z));
+    if (frame) {
+      // The fence ring sits half a tile outside the cells (board size = cells + 0.5); the gate's posts
+      // and the tall grass reach about 1.05 up, the fence feet sit on the ground.
+      const hw = Math.max(0.5, (boardW - 0.5) / 2);
+      const hd = Math.max(0.5, (boardD - 0.5) / 2);
+      // The back row also has the gate (its posts and sign stand about 1.45 high).
+      for (const x of [-hw, hw]) {
+        corners.push(new THREE.Vector3(x, 1.45, -hd), new THREE.Vector3(x, 0.05, -hd));
+        corners.push(new THREE.Vector3(x, 1.05, hd), new THREE.Vector3(x, 0.05, hd));
+      }
+    } else {
+      for (const x of [-viewW / 2, viewW / 2])
+        for (const y of [-0.2, 0.9])
+          for (const z of [-viewD / 2 - 0.4, viewD / 2]) corners.push(new THREE.Vector3(x, y, z));
+    }
     // Steeper view in portrait (more board, less sky); flatter in landscape.
     const elev = THREE.MathUtils.degToRad(camera.aspect < 1 ? 58 : 52);
     const dir = new THREE.Vector3(0, Math.sin(elev), Math.cos(elev));
     const target = new THREE.Vector3(0, 0, 0.2);
-    const topN = 1 - (2 * safeTop) / H;
-    const botN = -1 + (2 * safeBottom) / H;
-    const availH = Math.max(0.3, topN - botN);
-    const leftN = -1 + (2 * safeLeft) / W;
-    const rightN = 1 - (2 * safeRight) / W;
-    const availW = Math.max(0.3, rightN - leftN);
+    let topN = 1 - (2 * safeTop) / H;
+    let botN = -1 + (2 * safeBottom) / H;
+    let leftN = -1 + (2 * safeLeft) / W;
+    let rightN = 1 - (2 * safeRight) / W;
+    if (frame) {
+      topN = 1 - (2 * (frame.top + frame.gap)) / H;
+      botN = 1 - (2 * (frame.bottom - frame.gap)) / H;
+      leftN = -1 + (2 * frame.side) / W;
+      rightN = 1 - (2 * frame.side) / W;
+    }
+    const availH = Math.max(0.1, topN - botN);
+    const availW = Math.max(0.1, rightN - leftN);
     const bounds = (dist: number) => {
       camera.position.copy(target).addScaledVector(dir, dist);
       camera.lookAt(target);
@@ -564,6 +713,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     const wantX = (leftN + rightN) / 2;
     camera.setViewOffset(W, H, ((cx - wantX) * W) / 2, ((wantY - cy) * H) / 2, W, H);
     camera.updateProjectionMatrix();
+    // Where the farm ended up on screen (it's centred on wantY).
+    const half = ((b.maxY - b.minY) / 2) * (H / 2);
+    const mid = ((1 - wantY) / 2) * H;
+    framed = { top: mid - half, bottom: mid + half };
     // Moon disc sits behind the board, up in the sky
     moonDisc.position.copy(camera.position).add(new THREE.Vector3(5, 3, -24));
     moonDisc.lookAt(camera.position);
@@ -574,7 +727,14 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     boardD = d;
     doFit();
   };
+  const frameBetween = (top: number, bottom: number, gap: number, side: number) => {
+    frame = { top, bottom, gap, side };
+    doFit();
+    if (introMs <= 0) camera.position.copy(restPos); // the menu camera holds still
+    return { ...framed };
+  };
   const setSafeArea = (top: number, bottom: number, left = 12, right = 12) => {
+    frame = null;
     safeTop = top;
     safeBottom = bottom;
     safeLeft = left;
@@ -601,7 +761,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     const dt = Math.min(clock.getDelta(), 0.1);
     const time = clock.elapsedTime;
     stepIntro();
-    if (drift && introMs <= 0) {
+    if (drift && introMs <= 0 && !frame) {
       // Ease into the sway so there is no jump after the intro.
       driftClock += dt;
       const ramp = Math.min(1, driftClock / 2.5);
@@ -724,6 +884,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     moon,
     fit,
     setSafeArea,
+    frameBetween,
     onFrame: (fn) => {
       frameFns.push(fn);
       return () => {

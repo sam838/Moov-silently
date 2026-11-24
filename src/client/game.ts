@@ -8,6 +8,7 @@ import { formatTime } from '../shared/time';
 import {
   fetchInit,
   fetchLeaderboard,
+  postShopBuy,
   fetchTopFarms,
   postFarm,
   postFarmComplete,
@@ -23,6 +24,9 @@ import { PLACE_LABELS, PLACE_NAMES } from './scene/places';
 import { createWorld } from './scene/world';
 import { createBubbles } from './ui/bubbles';
 import { MOON_MARK } from './ui/mark';
+import { getPreview } from './ui/preview';
+import { bessieLook, css, isSkinId, SKINS, skinById, type Skin, type SkinId } from './skins';
+import { CLOVER, isStyleId, STYLES, type Style, type StyleId } from '../shared/shop';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -53,6 +57,7 @@ const TWISTS: Record<Exclude<Twist, 'none'>, { name: string; rule: string }> = {
   sneeze: { name: 'a sneezy friend', rule: 'She sneezes every 4th turn. When you see the pink rings, keep guards out of them.' },
   scarecrow: { name: 'a scarecrow', rule: 'Push the scarecrow into a lantern beam to make your own shadow.' },
   goat: { name: 'the Goat', rule: "Don't trust the Goat. He wants you caught." },
+  cardboard: { name: 'cardboard grass', rule: 'The farmer painted some fake grass. Flat grass on a little stand hides nobody.' },
 };
 /** Goat nights teach one thing per stage (never spoiling where he hides). */
 const GOAT_HINTS = [
@@ -61,7 +66,7 @@ const GOAT_HINTS = [
   'The Goat is hungry. Hay you drop next to him is gone in 2 turns.',
 ];
 /** A Big Farm (Sunday's stage 3): bigger than the usual 9 x 7 field. */
-const isBig = (l: LevelDef | undefined) => (l?.map.length ?? 0) > 9;
+const isBig = (l: LevelDef | undefined) => (l?.map.length ?? 0) > 13;
 const twistOf = (l: LevelDef | undefined) => (l?.twist && l.twist !== 'none' ? TWISTS[l.twist] : null);
 
 const ONBOARD_KEY = 'mq:onboarded';
@@ -133,6 +138,7 @@ function updateSafeArea() {
   if (editor.isOpen) return editor.layout();
   const H = window.innerHeight;
   const W = window.innerWidth;
+  if (!menu.classList.contains('hidden') && menu.classList.contains('home')) return layoutHome();
   if (!menu.classList.contains('hidden')) {
     // Fit the backdrop farm into the space the menu leaves free.
     const title = menu.querySelector('.menu-title')?.getBoundingClientRect();
@@ -251,7 +257,9 @@ function updateHud() {
   $('hud-name').textContent = def.name;
   $('hud-moves').textContent = `${stage.moveCount} ${stage.moveCount === 1 ? 'move' : 'moves'}`;
   $('hud-time').textContent = formatTime(runMs());
-  $('hud-par').textContent = `par ${pars[stageIdx] ?? '?'}`;
+  $('hud-par').innerHTML = `par ${pars[stageIdx] ?? '?'}${
+    stage.hasBell ? `<span class="hud-bell${stage.bellTaken ? ' got' : ''}" aria-label="${stage.bellTaken ? 'Golden bell taken' : 'Golden bell on this stage'}">${BELL_ICON}</span>` : ''
+  }`;
   renderHay();
 }
 
@@ -301,7 +309,7 @@ function showBackdrop(stageIndex: number, intro: boolean) {
         def,
         { onTurn: () => undefined, onCaught: () => undefined, onWin: () => undefined, onChange: () => undefined },
         init.excuse,
-        { demo: true, intro, place: scenePlace(init.place) }
+        { demo: true, intro, place: scenePlace(init.place), bessie: bessieLook(skinNow()), style: styleNow() }
       )
     : null;
   world.setDrift(true);
@@ -320,43 +328,70 @@ function showStart() {
     .map((l, i) => {
       const r = results[i];
       const state = r ? 'done' : i === next ? 'up-next' : '';
-      return `<li class="stage-tile ${state}${isBig(l) ? ' big' : ''}">
-        ${isBig(l) ? '<span class="big-tag">Big farm</span>' : ''}
-        <span class="stage-n">${i + 1}</span>
-        <span class="stage-name">${esc(l.name)}</span>
-        <span class="stage-stars" aria-label="${r ? `${r.stars} of 3 stars` : 'not played'}">${r ? starStr(r.stars) : '☆☆☆'}${r?.timeMs != null ? ` <i>${formatTime(r.timeMs)}</i>` : ''}</span>
+      const bell = l.bell
+        ? `<span class="hs-bell${r?.bell ? ' got' : ''}" title="${r?.bell ? 'Golden cowbell: taken home' : 'Golden cowbell hidden here'}">${BELL_ICON}</span>`
+        : '';
+      return `<li class="home-stage ${state}">
+        <span class="hs-n">${i + 1}</span>
+        <span class="hs-name">${esc(l.name)}${isBig(l) ? ' <i class="hs-big">big</i>' : ''}</span>
+        <span class="hs-stars" aria-label="${r ? `${r.stars} of 3 stars` : 'not played'}">${r ? starStr(r.stars) : '☆☆☆'}${bell}</span>
       </li>`;
     })
     .join('');
+  // Short status notes under the date (signed-in players only have any).
   const status: string[] = [];
-  if (init.streak.current > 0) status.push(`<span class="streak">${init.streak.current} nights in a row</span>`);
-  if (init.herd.today > 0) status.push(`<span>${init.herd.today.toLocaleString()} cows freed by everyone tonight</span>`);
-  const label = allDone ? 'Play again' : firstOpen > 0 ? `Continue with stage ${firstOpen + 1}` : 'Start sneaking';
+  const { current, missed } = init.streak;
+  if (current > 0 && missed === 0) status.push(`<span>${current} nights in a row</span>`);
+  else if (current > 0 && init.bells >= missed) status.push(`<span>${current}-night streak safe: ${missed === 1 ? 'a bell covers' : 'bells cover'} the gap</span>`);
+  else if (current > 0) status.push(`<span class="at-risk">${current}-night streak at risk: take tonight's golden bell</span>`);
+  if (init.bells > 0) status.push(`<span class="bells">${BELL_ICON}${init.bells}</span>`);
+  if (init.herd.today > 0) status.push(`<span>${init.herd.today.toLocaleString()} cows freed tonight</span>`);
+  const label = allDone ? 'Play again' : firstOpen > 0 ? `Continue: stage ${firstOpen + 1}` : 'Start sneaking';
+  const place = scenePlace(init.place);
+  const shopDot = canBuySomething() ? '<i class="chip-dot" aria-hidden="true"></i>' : '';
+  const shopIcon = (id: string) => `<button class="home-icon" id="${id}" aria-label="Shop">${CLOVER_ICON}<span>Shop</span>${shopDot}</button>`;
+  const sceneIcon = (id: string) =>
+    `<button class="home-icon sc-${place}" id="${id}" aria-label="Scene: ${esc(PLACE_LABELS[place])}. Change it"><span class="sc-sw" aria-hidden="true"></span><span>${esc(PLACE_LABELS[place])}</span></button>`;
+  menu.classList.add('home');
   menu.innerHTML = `
-    <header class="menu-title">
+    <div class="home-shade" aria-hidden="true"></div>
+    <header class="home-top">
       <h1 class="logo" aria-label="Moo-ve Quietly"><span>Moo-ve</span><span>Quietly</span></h1>
-      <p class="night">Night ${init.day}, ${esc(dateLabel())}${scenePlace(init.place) === 'farm' ? '' : `, ${esc(PLACE_NAMES[scenePlace(init.place)])}`}</p>
+      <p class="home-night">Night ${init.day} · ${esc(dateLabel())}</p>
+      ${status.length ? `<p class="home-status">${status.join('')}</p>` : ''}
     </header>
-    <section class="menu-panel" aria-label="Tonight's farm">
-      <p class="mission">${esc(listNames(friends))} ${friends.length > 1 ? 'are' : 'is'} locked up. Get ${friends.length > 1 ? 'them' : 'her'} out. Quietly.</p>
-      <p class="plans">The farmer's plans for tomorrow: <b>${esc(init.excuse)}</b>. Not on our watch.</p>
-      ${tonightsTwist ? `<p class="twist">Tonight's twist: <b>${esc(tonightsTwist.name)}</b>. ${esc(tonightsTwist.rule)}</p>` : ''}
-      <ol class="stage-row">${stages}</ol>
-      ${scenePickHtml(init.place)}
-      ${status.length ? `<p class="status">${status.join('')}</p>` : ''}
-      <button class="btn primary big" id="go">${esc(label)}</button>
-      ${allDone ? "<button class=\"btn ghost\" id=\"results\">See tonight's results</button>" : ''}
-      <button class="btn ghost" id="build">Build your own farm</button>
-      <div id="player-farms">${topFarmsHtml()}</div>
-      ${offline ? "<p class=\"fine\">Playing offline. Scores won't be saved.</p>" : ''}
-    </section>`;
+    <section class="home-bottom" aria-label="Tonight's farm">
+      <div class="home-caption">
+      <p class="home-mission">${esc(listNames(friends))} ${friends.length > 1 ? 'are' : 'is'} locked up. <b>Get ${friends.length > 1 ? 'them' : 'her'} out. Quietly.</b></p>
+      ${
+        tonightsTwist
+          ? `<p class="home-note">Tonight's twist: <b>${esc(tonightsTwist.name)}</b>. ${esc(tonightsTwist.rule)}</p>`
+          : `<p class="home-note plans">The farmer's plans for tomorrow: <b>${esc(init.excuse)}</b>. Not on our watch.</p>`
+      }
+      </div>
+      <ol class="home-stages">${stages}</ol>
+      <div class="home-go">
+        ${shopIcon('shop-btn')}
+        <button class="btn primary big" id="go">${esc(label)}</button>
+        ${sceneIcon('scene-btn')}
+      </div>
+      <p class="home-links">
+        ${allDone ? `<button class="home-link" id="results">See tonight's results</button>` : ''}
+        <button class="home-link home-farms-link" id="farms">Player farms · build your own</button>
+        ${offline ? "<span class=\"home-off\">Playing offline: scores won't be saved.</span>" : ''}
+      </p>
+    </section>
+    <nav class="home-corner left" aria-label="Shop and scene">${shopIcon('shop-btn-c')}${sceneIcon('scene-btn-c')}</nav>
+    <nav class="home-corner right" aria-label="Player farms">
+      <button class="home-icon" id="farms-c" aria-label="Player farms and the farm builder">${HAMMER_ICON}<span>Farms</span></button>
+    </nav>`;
   menu.classList.remove('hidden');
   menu.querySelector<HTMLButtonElement>('#go')?.focus({ preventScroll: true });
   on(menu, '#go', () => startStage(next));
   on(menu, '#results', () => void showDayCard());
-  on(menu, '#build', openEditor);
-  mountScenePick();
-  mountTopFarms();
+  for (const id of ['#shop-btn', '#shop-btn-c']) on(menu, id, openShop);
+  for (const id of ['#scene-btn', '#scene-btn-c']) on(menu, id, () => showScenePicker(init.place));
+  for (const id of ['#farms', '#farms-c']) on(menu, id, showFarmsCard);
   if (topFarmsList === null && !offline) void loadTopFarms();
   showBackdrop(next, firstMenu);
   firstMenu = false;
@@ -365,6 +400,85 @@ function showStart() {
   window.setTimeout(updateSafeArea, 750);
   void document.fonts?.ready.then(updateSafeArea);
 }
+
+const HAMMER_ICON =
+  '<svg class="mk-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="5.2" y="4" width="1.6" height="7.5" rx="0.5" fill="#a0703f"/><rect x="2" y="1.2" width="8" height="3.2" rx="0.6" fill="#8d939b" stroke="#5c6168" stroke-width="0.5"/></svg>';
+
+/** Home menu layout: the farm framed between the title and the menu, with the same small gap on both sides. */
+function layoutHome(): void {
+  const top = menu.querySelector<HTMLElement>('.home-top');
+  const bottom = menu.querySelector<HTMLElement>('.home-bottom');
+  const shade = menu.querySelector<HTMLElement>('.home-shade');
+  if (!top || !bottom) return;
+  top.style.setProperty('--dy', '0px');
+  bottom.style.setProperty('--dy', '0px');
+  const t = top.getBoundingClientRect().bottom;
+  const b = bottom.getBoundingClientRect().top;
+  const H = window.innerHeight;
+  const W = window.innerWidth;
+  const gap = H < 520 ? 14 : 24;
+  const farm = world.frameBetween(t, b, gap, W > H ? 28 : 10);
+  // A tall screen has more room than the farm can use (it's as wide as it can be): bring the title and the
+  // menu in to it instead, and let the spare room become the top and bottom margins.
+  const spare = Math.max(0, farm.top - t - gap);
+  top.style.setProperty('--dy', `${spare}px`);
+  bottom.style.setProperty('--dy', `${-spare}px`);
+  if (shade) {
+    shade.style.setProperty('--ty', `${(top.getBoundingClientRect().top + t) / 2 + spare}px`);
+    shade.style.setProperty('--by', `${(b + bottom.getBoundingClientRect().bottom) / 2 - spare}px`);
+  }
+  // speech bubbles stay between the title and the menu
+  bubbleLayer.style.clipPath = `inset(${Math.round(t + spare)}px 0 ${Math.round(H - (b - spare))}px 0)`;
+}
+
+/** Where tonight happens (looks only): Farm, Desert, Ocean or Moon. */
+function showScenePicker(tonight: Place) {
+  unlockAudio();
+  sfx.tap();
+  showCard(
+    `<div class="scene-card">
+      <h2>Where tonight?</h2>
+      <p class="fine">Looks only: same stages and the same leaderboard for everyone.</p>
+      ${scenePickHtml(tonight)}
+      <button class="btn ghost" id="scene-done">Done</button>
+    </div>`,
+    (root) => {
+      mountScenePick(root);
+      on(root, '#scene-done', home);
+    }
+  );
+}
+
+/** Player farms this week, and the way into the farm builder. */
+function showFarmsCard() {
+  unlockAudio();
+  sfx.tap();
+  showCard(
+    `<div class="farms-card">
+      <h2>Player farms</h2>
+      <div id="player-farms">${topFarmsHtml() || `<p class="fine">${topFarmsList === null && !offline ? 'Looking for farms…' : 'No player farms this week yet. Build the first one!'}</p>`}</div>
+      <button class="btn primary big" id="build">Build your own farm</button>
+      <button class="btn ghost" id="farms-done">Back</button>
+    </div>`,
+    (root) => {
+      mountTopFarms(root);
+      on(root, '#build', () => {
+        hideCard();
+        openEditor();
+      });
+      on(root, '#farms-done', home);
+    }
+  );
+}
+
+// ---------- the golden cowbell (daily bonus) ----------
+/** A little blocky bell, the same shape as the 3D one. */
+const BELL_ICON =
+  '<svg class="bell-ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M5 1h2v1h1v1h1v4h1v2H2V7h1V3h1V2h1z" fill="#f2c230" stroke="#7d5a08" stroke-width="0.9" stroke-linejoin="round"/><path d="M4 4h1v3H4z" fill="#fffbe0"/><rect x="5" y="9.4" width="2" height="1.6" fill="#4a4038"/></svg>';
+const bellStage = () => init.levels.findIndex((l) => l.bell !== undefined);
+const bellTonight = () => results.some((r) => r?.bell);
+/** Bells spent saving the streak on tonight's clear (for the night card). */
+let streakSaved = 0;
 
 // ---------- stages ----------
 const shownHints = new Set<string>();
@@ -399,6 +513,10 @@ function startStage(i: number) {
       onCaught: (c) => showCaught(c),
       onWin: (moves) => void stageWon(moves),
       onChange: () => updateHud(),
+      onBell: (taken) => {
+        updateHud();
+        if (taken) setHint(results[i]?.bell ? 'Golden bell again. Show-off.' : 'Golden bell! Now get everyone out with it.');
+      },
       onReady: () => {
         runStart = performance.now();
         runEnd = null;
@@ -406,7 +524,7 @@ function startStage(i: number) {
       },
     },
     init.excuse,
-    { place: scenePlace(init.place) }
+    { place: scenePlace(init.place), bessie: bessieLook(skinNow()), style: styleNow() }
   );
   updateHud();
   updateSafeArea();
@@ -419,6 +537,13 @@ function startStage(i: number) {
     setHint(touch ? 'Tap a glowing ring next to Bessie to move.' : 'Click a glowing ring, or use the arrow keys / WASD.');
   } else if (tw && i === 0) {
     setHint(tw.rule);
+  } else if (def.bell && !results[i]?.bell) {
+    const atRisk = init.streak.current > 0 && init.streak.missed > init.bells;
+    setHint(
+      atRisk
+        ? `Tonight's golden cowbell is on this stage. Take it home and it saves your ${init.streak.current}-night streak.`
+        : "Tonight's golden cowbell is on this stage. Grab it and still get out, and it's yours."
+    );
   } else if (def.friends.length > 1) {
     setHint(`${listNames(def.friends)} are in the pens. Get them, then the gate.`);
   } else {
@@ -468,6 +593,10 @@ const LOG_FOUND = {
   sleeper: ['Rex was having a lovely nap. Then a cow stopped right next to his nose.', 'Rex woke up grumpy and barked at a cow.'],
   sneeze: ["Heard a sneeze by the hay. Cows don't sneeze. Do they?", 'Somebody sneezed. I said bless you. Then I saw the cow.'],
   goat: ['The goat yelled and pointed at a cow. Extra oats for him.', 'A hay bale bleated at me. Behind it: a cow.'],
+  cardboard: [
+    'A cow hid behind my cardboard grass. I painted it myself. Took all week.',
+    'My fake grass caught a cow! Nobody believed in my art. Who is laughing now.',
+  ],
 };
 const LOG_GAG: Record<GagKind, string[]> = {
   pancake: [
@@ -499,7 +628,9 @@ function showCaught(c: Caught) {
   void document.body.offsetWidth;
   document.body.classList.add('flash');
   window.setTimeout(() => document.body.classList.remove('flash'), 600);
-  const found = c.goat
+  const found = c.fake
+    ? LOG_FOUND.cardboard
+    : c.goat
     ? LOG_FOUND.goat
     : c.by === 'dog'
       ? LOG_FOUND.dog
@@ -525,7 +656,9 @@ function showCaught(c: Caught) {
       <h2 class="log-entry">${esc(entry)}</h2>
       ${photo ? `<figure class="evidence"><img src="${photo}" alt="The farmer's photo of the moment you were spotted" /><figcaption>Exhibit A</figcaption></figure>` : ''}
       <p class="log-aside">${
-        c.goat
+        c.fake
+          ? 'That grass was cardboard. Real grass is a bushy clump; fake grass is flat and stands on a stick.'
+          : c.goat
           ? 'The Goat got you. Hay with horns is not hay, and bales next to him get eaten.'
           : c.by === 'sleeper'
           ? 'The dotted tiles wake the dog. Walk past them, never stop on them.'
@@ -566,7 +699,9 @@ async function stageWon(moves: Dir[]) {
   const bestMoves = prev && prev.moves <= n ? prev : { moves: n, stars };
   const prevTime = prev?.timeMs ?? null;
   const newRecord = prevTime === null || timeMs < prevTime;
-  const best: StageProgress = { ...bestMoves, timeMs: newRecord ? timeMs : prevTime };
+  const bell = stage.bellTaken;
+  const hadBell = prev?.bell ?? false;
+  const best: StageProgress = { ...bestMoves, timeMs: newRecord ? timeMs : prevTime, bell: hadBell || bell };
   results[stageIdx] = best;
   if (stageIdx === 0) storage.set(ONBOARD_KEY, '1');
   setHint(null);
@@ -579,7 +714,15 @@ async function stageWon(moves: Dir[]) {
       <h2>${esc(def.name)}</h2>
       <p class="time-big" aria-label="Time">${formatTime(timeMs)}</p>
       <p class="stat">${n} moves, par ${par}</p>
-      ${stars >= 3 ? `<p class="log-quip"><span>Farmer's log</span>${esc(sleptThrough(n + stageIdx))}</p>` : ''}
+      ${
+        bell
+          ? `<p class="bell-won">${BELL_ICON}<b>${hadBell ? 'Golden bell, again.' : 'Golden cowbell, taken home!'}</b></p>`
+          : def.bell && !hadBell
+            ? `<p class="bell-miss">${BELL_ICON}The golden bell is still out there.</p>`
+            : ''
+      }
+      ${stars >= 3 && !bell ? `<p class="log-quip"><span>Farmer's log</span>${esc(sleptThrough(n + stageIdx))}</p>` : ''}
+      <p class="clover-gain" id="clover-gain"></p>
       <p class="fine" id="best">${
         prevTime !== null && newRecord
           ? `New best time, ${formatTime(prevTime - timeMs)} faster.`
@@ -590,7 +733,7 @@ async function stageWon(moves: Dir[]) {
               : 'Par route. Nobody saw a thing.'
       }</p>
       <button class="btn primary big" id="next">${esc(nextLabel)}</button>
-      <button class="btn ghost" id="retry">${stars < 3 ? 'Try for the blue ribbon' : 'Try for a faster time'}</button>
+      <button class="btn ghost" id="retry">${def.bell && !hadBell && !bell ? 'Go back for the bell' : stars < 3 ? 'Try for the blue ribbon' : 'Try for a faster time'}</button>
     </div>`,
     (root) => {
       on(root, '#next', () => (isLast ? void showDayCard() : startStage(stageIdx + 1)));
@@ -611,6 +754,19 @@ async function stageWon(moves: Dir[]) {
   });
   init.streak = d.streak;
   init.herd = d.herd;
+  init.bells = d.bells;
+  const before = init.bellsTaken;
+  init.bellsTaken = d.bellsTaken;
+  const fresh = SKINS.filter((k) => k.bells > before && k.bells <= d.bellsTaken);
+  if (fresh.length) void toast(`New coat for Bessie: ${fresh.map((k) => k.name).join(', ')}. Pick it on the menu.`);
+  init.clover = d.clover;
+  const gainEl = document.getElementById('clover-gain');
+  if (gainEl && d.cloverGained > 0) gainEl.innerHTML = `${CLOVER_ICON}<b>+${d.cloverGained} clover</b>`;
+  if (d.streak.saved > 0) {
+    streakSaved = d.streak.saved;
+    sfx.bell();
+    void toast(`Ding! ${d.streak.saved === 1 ? 'A golden bell' : `${d.streak.saved} golden bells`} saved your ${d.streak.current}-night streak.`);
+  }
   if (d.dayDone) {
     lastRank = d.rank;
     lastTotalTime = d.totalTimeMs;
@@ -650,6 +806,18 @@ async function showDayCard() {
       <div class="ribbon-row">${results.map((r) => (r ? rosette(r.stars, 'small') : '<span class="rosette empty small"></span>')).join('')}</div>
       ${totalTime !== null ? `<p class="time-big">${formatTime(totalTime)}</p>` : ''}
       <p class="chalk-sum">${totalTime !== null ? 'Total time' : 'Night cleared'}${rank ? `, <b>#${rank}</b>${lb ? ` of ${lb.players}` : ''} tonight` : ''}${init.streak.current > 1 ? `, <b>${init.streak.current}</b> nights in a row` : ''}.${totalStars === 9 ? ' Three blue ribbons.' : ''}</p>
+      ${
+        streakSaved > 0
+          ? `<p class="bell-won">${BELL_ICON}<b>${streakSaved === 1 ? 'A golden bell' : `${streakSaved} golden bells`} saved your streak.</b></p>`
+          : ''
+      }
+      ${
+        bellTonight()
+          ? `<p class="bell-won">${BELL_ICON}<b>Tonight's golden cowbell is yours.</b>${init.bells > 1 ? ` You have ${init.bells}.` : ''}</p>`
+          : bellStage() >= 0
+            ? `<p class="bell-miss">${BELL_ICON}The golden bell is still on stage ${bellStage() + 1}.</p>`
+            : ''
+      }
       ${init.herd.today > 0 ? `<p class="herd">Everyone together freed <b>${init.herd.today.toLocaleString()}</b> cows tonight.</p>` : ''}
       ${rows ? `<ol class="board">${rows}${meRow}</ol>` : offline ? '<p class="fine">Playing offline, so there is no board tonight.</p>' : '<p class="fine">Chalking up the board…</p>'}
       <p class="next">New farm in <b id="cd">${countdown()}</b></p>
@@ -868,8 +1036,8 @@ function topFarmsHtml(): string {
   return `<h3 class="pf-head">Player farms this week</h3><ol class="pf-list">${rows}</ol>`;
 }
 
-function mountTopFarms() {
-  for (const b of menu.querySelectorAll<HTMLButtonElement>('.pf')) {
+function mountTopFarms(root: HTMLElement = menu) {
+  for (const b of root.querySelectorAll<HTMLButtonElement>('.pf')) {
     b.addEventListener('click', () => {
       sfx.tap();
       const url = b.dataset.url;
@@ -882,10 +1050,9 @@ async function loadTopFarms() {
   const res = await fetchTopFarms();
   topFarmsList = res.ok ? res.data.farms : [];
   const slot = document.getElementById('player-farms');
-  if (slot && !menu.classList.contains('hidden')) {
-    slot.innerHTML = topFarmsHtml();
-    mountTopFarms();
-    updateSafeArea();
+  if (slot) {
+    slot.innerHTML = topFarmsHtml() || '<p class="fine">No player farms this week yet. Build the first one!</p>';
+    mountTopFarms(slot);
   }
 }
 
@@ -896,6 +1063,7 @@ function showFarmMenu(fp: FarmPlay) {
   setPlayUi(false);
   setHint(null);
   const f = fp.farm;
+  menu.classList.remove('home');
   menu.innerHTML = `
     <header class="menu-title">
       <h1 class="logo" aria-label="Moo-ve Quietly"><span>Moo-ve</span><span>Quietly</span></h1>
@@ -906,7 +1074,7 @@ function showFarmMenu(fp: FarmPlay) {
       <p class="mission">${nameList(f.friends)} ${f.friends.length > 1 ? 'are' : 'is'} locked up on u/${esc(f.author)}'s farm. Par is ${f.par} moves.</p>
       ${fp.best !== null ? `<p class="status"><span>Your best: ${fp.best} moves${fp.rank ? `, #${fp.rank}` : ''}</span></p>` : ''}
       ${boardHtml(fp.top, fp.players, fp.rank)}
-      ${scenePickHtml(f.place)}
+      ${lookRowHtml(f.place)}
       <button class="btn primary big" id="go">${fp.best !== null ? 'Play again' : 'Start sneaking'}</button>
       <button class="btn ghost" id="build">Build your own farm</button>
       ${offline ? "<p class=\"fine\">Playing offline. Scores won't be saved.</p>" : ''}
@@ -923,7 +1091,7 @@ function showFarmMenu(fp: FarmPlay) {
     farmLevel(f, f.id, f.par),
     { onTurn: () => undefined, onCaught: () => undefined, onWin: () => undefined, onChange: () => undefined },
     init.excuse,
-    { demo: true, intro: firstMenu, place: scenePlace(f.place) }
+    { demo: true, intro: firstMenu, place: scenePlace(f.place), bessie: bessieLook(skinNow()), style: styleNow() }
   );
   firstMenu = false;
   world.setDrift(true);
@@ -1006,7 +1174,7 @@ function startSolo(s: Solo) {
       },
     },
     init.excuse,
-    { place: s.place }
+    { place: s.place, bessie: bessieLook(skinNow()), style: styleNow() }
   );
   updateHud();
   updateSafeArea();
@@ -1159,8 +1327,9 @@ function scenePickHtml(tonight: Place): string {
   return `<div class="scene-pick" role="radiogroup" aria-label="Scene (looks only, same stages for everyone)">${chips}</div>`;
 }
 
-function mountScenePick() {
-  for (const b of menu.querySelectorAll<HTMLButtonElement>('.scene-chip')) {
+function mountScenePick(root: HTMLElement = menu) {
+  on(root, '#coat', openShop);
+  for (const b of root.querySelectorAll<HTMLButtonElement>('.scene-chip[data-scene]')) {
     b.addEventListener('click', () => {
       const p = b.dataset.scene;
       if (!isPlace(p)) return;
@@ -1172,4 +1341,251 @@ function mountScenePick() {
       home();
     });
   }
+}
+
+// ---------- Bessie's wardrobe: coats (golden bells) and styles (the clover shop) ----------
+// Both are looks only, and what she wears is remembered on this device. Coats unlock with golden bells
+// ever taken (spending bells on the streak never takes one away); styles are bought with clover, which
+// the server pays out for playing (CLOVER in shared/shop.ts) and checks again on every purchase.
+const SKIN_KEY = 'mq:skin';
+const STYLE_KEY = 'mq:style';
+const savedSkin = storage.get(SKIN_KEY);
+const savedStyle = storage.get(STYLE_KEY);
+let skinPick: SkinId = isSkinId(savedSkin) ? savedSkin : 'classic';
+let stylePick: StyleId | null = isStyleId(savedStyle) ? savedStyle : null;
+/** The shop opens on the catalogue (styles); coats are the second tab. */
+let wardrobeTab: 'coats' | 'styles' = 'styles';
+/** What the try-on preview shows: tapping an item tries it on here, the button below makes it real. */
+let tryCoat: SkinId = 'classic';
+let tryStyle: StyleId | null = null;
+let buying = false;
+
+/** Offline (local preview) everything is open, so every coat and style can be tried on. */
+const skinOpen = (k: Skin) => offline || init.bellsTaken >= k.bells;
+const ownsStyle = (id: StyleId) => offline || init.clover.owned.includes(id);
+/** The coat Bessie wears: the pick, if it's (still) unlocked. */
+const skinNow = (): SkinId => (skinOpen(skinById(skinPick)) ? skinPick : 'classic');
+/** The style Bessie wears, if she owns it. */
+const styleNow = (): StyleId | null => (stylePick && ownsStyle(stylePick) ? stylePick : null);
+/** Something new is affordable: the Bessie chip gets a little dot. */
+const canBuySomething = () => !offline && STYLES.some((k) => !ownsStyle(k.id) && init.clover.balance >= k.price);
+
+const CLOVER_ICON =
+  '<svg class="clover-ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M6.2 6.4 9 11.2" stroke="#2f6a27" stroke-width="1.3" stroke-linecap="round"/><g fill="#5bb04a" stroke="#2f6a27" stroke-width="0.8"><circle cx="4" cy="3.8" r="2.3"/><circle cx="8.2" cy="3.8" r="2.3"/><circle cx="4" cy="7.6" r="2.3"/><circle cx="8.2" cy="7.6" r="2.3"/></g><circle cx="6.1" cy="5.7" r="1" fill="#8fd36f"/></svg>';
+
+const coatSwatch = (k: Skin) =>
+  `<span class="coat-sw" aria-hidden="true" style="--b:${css(k.body)};--s:${css(k.spots ?? k.body)};--n:${css(k.snout)}"></span>`;
+
+/** Tiny pixel drawings of each style (12x12), for the shop tiles. */
+const STYLE_ICON: Record<StyleId, string> = {
+  strawhat: '<rect x="0.5" y="7" width="11" height="1.6" fill="#e8c66a" stroke="#8a6a2a" stroke-width="0.5"/><rect x="3" y="3.5" width="6" height="3.6" fill="#e8c66a" stroke="#8a6a2a" stroke-width="0.5"/><rect x="3" y="5.6" width="6" height="1.2" fill="#b8352c"/>',
+  flowers: '<rect x="1" y="6.5" width="10" height="1.6" fill="#4f9a3f"/><circle cx="2.6" cy="5.6" r="1.4" fill="#f08fb0"/><circle cx="6" cy="5.1" r="1.4" fill="#f6d24a"/><circle cx="9.4" cy="5.6" r="1.4" fill="#fbf6ea" stroke="#c9c1b0" stroke-width="0.4"/>',
+  shades: '<rect x="0.8" y="4.5" width="4.4" height="3.2" rx="0.8" fill="#2c3442" stroke="#d8323f" stroke-width="0.8"/><rect x="6.8" y="4.5" width="4.4" height="3.2" rx="0.8" fill="#2c3442" stroke="#d8323f" stroke-width="0.8"/><rect x="5.2" y="4.8" width="1.6" height="0.9" fill="#d8323f"/><rect x="1.5" y="5" width="1" height="0.8" fill="#dfe9f7"/>',
+  boppers: '<path d="M2 10 Q6 6.5 10 10" fill="none" stroke="#9aa1aa" stroke-width="1"/><path d="M4 8.2 3 3.6M8 8.2 9 3.6" stroke="#9aa1aa" stroke-width="0.8"/><circle cx="3" cy="2.8" r="1.6" fill="#7bf06b" stroke="#3fae36" stroke-width="0.5"/><circle cx="9" cy="2.8" r="1.6" fill="#7bf06b" stroke="#3fae36" stroke-width="0.5"/>',
+  snorkel: '<rect x="0.8" y="5" width="7.6" height="3.4" rx="0.8" fill="#2f7fd0"/><rect x="1.8" y="5.8" width="5.6" height="1.8" fill="#a9dcf2"/><rect x="9.2" y="1" width="1.4" height="8.4" rx="0.6" fill="#f2a531"/><rect x="7.8" y="8.4" width="2.8" height="1.2" fill="#f2a531"/>',
+  crown: '<path d="M1.5 9.5V4l2.5 2.5L6 2.5l2 4L10.5 4v5.5z" fill="#f2c230" stroke="#b8860b" stroke-width="0.6" stroke-linejoin="round"/><circle cx="6" cy="7.6" r="0.9" fill="#d63a4a"/>',
+};
+const styleIcon = (id: StyleId) => `<svg class="style-ico" viewBox="0 0 12 12" aria-hidden="true">${STYLE_ICON[id]}</svg>`;
+
+/** The scene chips plus a fifth chip, the Shop (Bessie's coats and styles), all in one row. */
+function lookRowHtml(tonight: Place): string {
+  return `<div class="look-row">${scenePickHtml(tonight)}<button class="scene-chip coat-chip" id="coat" aria-label="Shop: coats and styles for Bessie" title="Shop">${CLOVER_ICON}<span>Shop</span>${
+    canBuySomething() ? '<i class="chip-dot" aria-hidden="true"></i>' : ''
+  }</button></div>`;
+}
+
+const wornMark = '<i class="worn" aria-label="wearing">✓</i>';
+
+function coatTiles(): string {
+  return SKINS.map((k) => {
+    const open = skinOpen(k);
+    return `<button class="coat-tile${k.id === tryCoat ? ' on' : ''}${open ? '' : ' locked'}" data-skin="${k.id}" aria-pressed="${k.id === tryCoat}">
+      ${coatSwatch(k)}<b>${esc(k.name)}</b>
+      <small>${open ? (k.id === skinNow() ? 'Wearing' : 'Yours') : `${BELL_ICON} ${k.bells}`}</small>
+      ${k.id === skinNow() ? wornMark : ''}
+    </button>`;
+  }).join('');
+}
+
+function styleTiles(): string {
+  const none = `<button class="coat-tile style-tile${tryStyle === null ? ' on' : ''}" data-style="none" aria-pressed="${tryStyle === null}">
+      <span class="style-none" aria-hidden="true"></span><b>Nothing</b><small>Just Bessie</small>${styleNow() === null ? wornMark : ''}
+    </button>`;
+  return (
+    none +
+    STYLES.map((k: Style) => {
+      const owned = ownsStyle(k.id);
+      const afford = init.clover.balance >= k.price;
+      return `<button class="coat-tile style-tile${k.id === tryStyle ? ' on' : ''}${!owned && afford ? ' buyable' : ''}${
+        !owned && !afford ? ' locked' : ''
+      }" data-style="${k.id}" aria-pressed="${k.id === tryStyle}">
+        ${styleIcon(k.id)}<b>${esc(k.name)}</b>
+        <small>${owned ? (k.id === styleNow() ? 'Wearing' : 'Yours') : `${CLOVER_ICON} ${k.price}`}</small>
+        ${k.id === styleNow() ? wornMark : ''}
+      </button>`;
+    }).join('')
+  );
+}
+
+/** The line under the preview: what you're looking at, and the one button that makes it yours. */
+function tryOnAction(tab: 'coats' | 'styles'): { title: string; blurb: string; button: string } {
+  if (tab === 'coats') {
+    const k = skinById(tryCoat);
+    const open = skinOpen(k);
+    const button =
+      k.id === skinNow()
+        ? '<button class="btn wear-btn" disabled>Wearing</button>'
+        : open
+          ? '<button class="btn primary wear-btn" id="wear">Wear it</button>'
+          : `<button class="btn wear-btn" disabled>${BELL_ICON} Unlocks with ${k.bells} golden ${k.bells === 1 ? 'bell' : 'bells'}</button>`;
+    return { title: `${k.name} coat`, blurb: k.blurb, button };
+  }
+  if (tryStyle === null) {
+    const button =
+      styleNow() === null
+        ? '<button class="btn wear-btn" disabled>Wearing nothing</button>'
+        : '<button class="btn primary wear-btn" id="wear">Take it off</button>';
+    return { title: 'Nothing', blurb: 'Just Bessie, as nature made her.', button };
+  }
+  const k = STYLES.find((x) => x.id === tryStyle);
+  if (!k) return { title: '', blurb: '', button: '' };
+  const owned = ownsStyle(k.id);
+  const button =
+    k.id === styleNow()
+      ? '<button class="btn wear-btn" disabled>Wearing</button>'
+      : owned
+        ? '<button class="btn primary wear-btn" id="wear">Wear it</button>'
+        : init.clover.balance >= k.price
+          ? `<button class="btn primary buy-btn wear-btn" id="buy">Buy for ${CLOVER_ICON} ${k.price}</button>`
+          : `<button class="btn wear-btn" disabled>Need ${CLOVER_ICON} ${k.price} (you have ${init.clover.balance})</button>`;
+  return { title: k.name, blurb: k.blurb, button };
+}
+
+function openShop() {
+  tryCoat = skinNow();
+  tryStyle = styleNow();
+  wardrobeTab = 'styles';
+  sfx.tap();
+  showWardrobe();
+}
+
+function showWardrobe(tab: 'coats' | 'styles' = wardrobeTab) {
+  unlockAudio();
+  wardrobeTab = tab;
+  const coats = tab === 'coats';
+  const act = tryOnAction(tab);
+  const note = coats
+    ? `Coats unlock with golden cowbells${offline ? ' (all open while playing offline)' : `. You've taken ${init.bellsTaken}`}.`
+    : offline
+      ? 'Playing offline: everything is open to try. On Reddit, clover buys these.'
+      : `Earn clover each night: clear a stage +${CLOVER.clear}, 3 stars +${CLOVER.threeStars}, golden bell +${CLOVER.bell}.`;
+  showCard(
+    `<div class="wardrobe">
+      <div class="wardrobe-head">
+        <h2>Shop</h2>
+        ${offline ? '' : `<span class="clover-bal" aria-label="${init.clover.balance} clover">${CLOVER_ICON}${init.clover.balance}</span>`}
+      </div>
+      <div class="ward-body">
+      <div class="try-on">
+        <div class="try-on-stage" id="try-on-stage"></div>
+        <div class="try-on-info">
+          <b>${esc(act.title)}</b>
+          <span>${esc(act.blurb)}</span>
+        </div>
+        ${act.button}
+      </div>
+      <div class="ward-side">
+      <div class="ward-tabs" role="tablist">
+        <button role="tab" id="tab-styles" aria-selected="${!coats}">Styles${canBuySomething() ? '<i class="chip-dot" aria-hidden="true"></i>' : ''}</button>
+        <button role="tab" id="tab-coats" aria-selected="${coats}">Coats</button>
+      </div>
+      <div class="coat-grid">${coats ? coatTiles() : styleTiles()}</div>
+      <p class="fine">${note}</p>
+      <button class="btn ghost" id="coat-done">Done</button>
+      </div>
+      </div>
+    </div>`,
+    (root) => {
+      root.classList.add('wide'); // big screens: a wide shop, preview left, catalogue right
+      // live preview: whatever is being tried on, with the other half of her look as she wears it
+      const stage = root.querySelector<HTMLElement>('#try-on-stage');
+      if (stage) {
+        const pv = getPreview();
+        pv.show(bessieLook(tryCoat), tryStyle);
+        pv.mount(stage);
+      }
+      on(root, '#tab-styles', () => {
+        sfx.tap();
+        showWardrobe('styles');
+      });
+      on(root, '#tab-coats', () => {
+        sfx.tap();
+        showWardrobe('coats');
+      });
+      for (const b of root.querySelectorAll<HTMLButtonElement>('[data-skin]')) {
+        b.addEventListener('click', () => {
+          const id = b.dataset.skin;
+          if (!isSkinId(id)) return;
+          tryCoat = id;
+          sfx.tap();
+          showWardrobe('coats');
+        });
+      }
+      for (const b of root.querySelectorAll<HTMLButtonElement>('[data-style]')) {
+        b.addEventListener('click', () => {
+          const id = b.dataset.style;
+          tryStyle = isStyleId(id) ? id : null;
+          sfx.tap();
+          showWardrobe('styles');
+        });
+      }
+      on(root, '#wear', () => wearTried());
+      on(root, '#buy', () => void buyTried());
+      on(root, '#coat-done', home);
+    }
+  );
+}
+
+/** Make what's in the preview real (it's already unlocked or owned). */
+function wearTried() {
+  if (wardrobeTab === 'coats') {
+    if (!skinOpen(skinById(tryCoat))) return;
+    skinPick = tryCoat;
+    storage.set(SKIN_KEY, tryCoat);
+  } else {
+    if (tryStyle !== null && !ownsStyle(tryStyle)) return;
+    stylePick = tryStyle;
+    storage.set(STYLE_KEY, tryStyle ?? 'none');
+  }
+  sfx.moo();
+  redressBessie();
+}
+
+async function buyTried() {
+  const id = tryStyle;
+  if (!id || buying || ownsStyle(id)) return;
+  buying = true;
+  const btn = cardBody.querySelector<HTMLButtonElement>('#buy');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Buying…';
+  }
+  const res = await postShopBuy(id);
+  buying = false;
+  if (!res.ok) {
+    void toast(res.message);
+    return showWardrobe('styles');
+  }
+  init.clover = res.data.clover;
+  stylePick = id;
+  storage.set(STYLE_KEY, id);
+  sfx.bell();
+  void toast(`Bessie got the ${STYLES.find((k) => k.id === id)?.name ?? 'new look'}.`);
+  redressBessie();
+}
+
+/** Redraw the menu (and Bessie behind it) in her new look, keeping the shop open. */
+function redressBessie() {
+  home();
+  showWardrobe(wardrobeTab);
 }

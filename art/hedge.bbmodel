@@ -1,0 +1,139 @@
+{
+ "meta": {
+  "format_version": "4.10",
+  "model_format": "free",
+  "box_uv": false
+ },
+ "name": "hedge",
+ "model_identifier": "hedge",
+ "visible_box": [
+  1,
+  1,
+  0
+ ],
+ "variable_placeholders": "",
+ "variable_placeholder_buttons": [],
+ "timeline_setups": [],
+ "unhandled_root_fields": {},
+ "resolution": {
+  "width": 64,
+  "height": 64
+ },
+ "elements": [
+  {
+   "name": "hedge",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -8,
+    0,
+    -2.5
+   ],
+   "to": [
+    8,
+    6,
+    2.5
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0,
+    3,
+    0
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      0,
+      0,
+      32,
+      12
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      0,
+      12,
+      10,
+      24
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      32,
+      0,
+      64,
+      12
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      10,
+      12,
+      20,
+      24
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      20,
+      12,
+      52,
+      22
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      0,
+      24,
+      32,
+      34
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "e53ae211-7f8a-430f-a194-c557e027157e"
+  }
+ ],
+ "outliner": [
+  "e53ae211-7f8a-430f-a194-c557e027157e"
+ ],
+ "textures": [
+  {
+   "path": "",
+   "name": "hedge.png",
+   "folder": "",
+   "namespace": "",
+   "id": "0",
+   "width": 64,
+   "height": 64,
+   "uv_width": 64,
+   "uv_height": 64,
+   "particle": false,
+   "use_as_default": false,
+   "layers_enabled": false,
+   "sync_to_project": "",
+   "render_mode": "default",
+   "render_sides": "auto",
+   "frame_time": 1,
+   "frame_order_type": "loop",
+   "frame_order": "",
+   "frame_interpolate": false,
+   "visible": true,
+   "internal": true,
+   "saved": false,
+   "uuid": "4be21846-827e-4eed-af2a-29931beebc41",
+   "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACvElEQVR42u1ZW07DQBDbm/DDPx+cgR8kLsJRuHRRkTZajWyPk7YiCFuKKGmyO+Odd8f719vlP1/j5fP18vTxfLn+rdf1Afbd+t5cbH32+vl6b36eV7cf22vuwWRD7657snVGFYoJMe+rjREhVYj1/SpMXXOVrZMPfbeeNCLjh4Cq2Dy59VIWsJ40On12Mt2aTBGkZLU8h9CNACQkYhspqhRT7lDJqRaClHRIVO9VXeb7A/lWNRkkKLMEdkJoPUaAUlZZVvcOugYzE8X2qhAKlMhaOpdiPq58n+3jELNZwF4/VBkCsc6iP7vHzJaRw4JyXavqRAlQAUqZlpMu1f9TEWaJ9T5yo24f5JqDLcgE6UxSBaBVyc6aHF9Hp4qyGHNVWAcw81dEoUJICcjijLrvZCRFJJN/qKCCAhezlC5nq/TG/BY9x0y+iy9VprnXuHdtjQRVJ8csbk/kXxUee8ECkpOjWaZQKU3FFtcFVOzZTYBTU68KMeW6U0M9gUqzKJB2AfomApB/1E1VqnFK0xpoOx9WEZy5zW4Cav51TN1Ji26N4LTZqnOsVnbIAro+3TktpxxVJ8pcgqVBFhwPBUFmfqqOduYCiqAu5bE4wPL5XYIgm+qoXlwFO1RcqcIIKeW0wjdlAWcMpdKQaj72zA72Voj1wLbm5ggBaCEn6CCTVj1FNxdkZaubVQ4RwBRGDYU60a27+mtwUxMyb+SLf46AbiqsJrROX86ePVy4PIIAN9B0RRIbeasx268TwOprNhhVeV61tczSThMDaoRW872ufVVVXs04p7AAtzVV83Vn5oeeOw0BXfBTrbDbHKH3TuUCbofmTn9RYXTzBOcRWcD5McEhSLkS6ylOYQHdD44qA7Ay2i2wTlMIMQVQIaRm+qreR1liBEEQBEEQBEEQBEEQBEEQBEEQBEEQBMHD8Q0HWrOpNyxTKQAAAABJRU5ErkJggg=="
+  }
+ ]
+}

@@ -15,6 +15,7 @@ import {
   litTiles,
   makeLevel,
   manhattan,
+  onBell,
   same,
   SNEEZE_EVERY,
   SNEEZE_RANGE,
@@ -22,7 +23,10 @@ import {
   tileAt,
 } from '../shared/logic';
 import type { Caught, Dir, Level, LevelDef, MoveDir, Place, RC, State } from '../shared/types';
+import type { StyleId } from '../shared/shop';
 import {
+  type CowLook,
+  dressCow,
   lookFor,
   makeCow,
   makeDog,
@@ -37,7 +41,7 @@ import { modelCopy } from './actors/assets';
 import { createFx, type Fx } from './scene/fx';
 import { sfx } from './audio';
 import { buildBoard, INTRO_PROP_DELAY, introDelay, TILE_TOP, type Board } from './scene/board';
-import type { World } from './scene/world';
+import { WATER_Y, type World } from './scene/world';
 import type { Bubbles } from './ui/bubbles';
 
 export type TurnInfo = {
@@ -57,6 +61,10 @@ export type StageOptions = {
   place?: Place;
   /** Farm editor: like demo (guards walk their paths, no input) but Bessie stays on her start and nobody talks. */
   preview?: boolean;
+  /** Bessie's coat (looks only). Default: black and white. */
+  bessie?: CowLook;
+  /** What Bessie wears from the clover shop (looks only). */
+  style?: StyleId | null;
 };
 
 export type StageEvents = {
@@ -66,6 +74,8 @@ export type StageEvents = {
   onChange: (moves: number) => void;
   /** The stage is playable (intro finished): start the stopwatch. */
   onReady?: () => void;
+  /** Bessie picked up tonight's golden cowbell (or put it back with undo). */
+  onBell?: (taken: boolean) => void;
 };
 
 type Actor = {
@@ -152,8 +162,12 @@ function makeEyes(): THREE.Group {
   return g;
 }
 const STEP_MS = 190;
-/** How high everyone floats (in the actor's own units, x1.3 in the world): Moon very high, sea a swim. */
-const MOON_FLOAT = 1.0;
+/**
+ * The Moon is real-Moon low gravity, not zero gravity: everyone stands on the dust, but every step is a
+ * big, slow hop that hangs at the top, and landings throw dust in clean arcs (no air to hold it up).
+ * Only the farmer's flying saucer hovers (it's a machine).
+ */
+const UFO_HOVER = 0.32;
 /** At sea everyone swims half under the surface (negative: down into the water). */
 const SEA_FLOAT = -0.4; // back and head clear of the water, so swimmers stay easy to see
 /** ...except the farmer, who stands in his rowboat, and the Goat pretending to be a floating bale. */
@@ -168,7 +182,7 @@ const RIPPLE_MAT = new THREE.MeshBasicMaterial({ color: 0xe8f4f8, transparent: t
 const MOTION: Record<Place, { dur: number; hop: number }> = {
   farm: { dur: 1, hop: 1 },
   desert: { dur: 1, hop: 1 },
-  moon: { dur: 1.3, hop: 2.6 },
+  moon: { dur: 1.6, hop: 3.4 },
   sea: { dur: 1.25, hop: 0.45 },
 };
 const ACTOR_SCALE = 1.3;
@@ -215,6 +229,7 @@ const LINES = {
   caughtDog: ['WOOF! WOOF!', 'Bark! (translation: COW!)'],
   caughtBump: ['Oh! Excuse me.', 'Huh? Sorry, ma’am.'],
   caughtSleeper: ['WOOF?! Who woke me up?', '*yawn* ...wait. COW!', 'Mmf... five more min— COW!'],
+  caughtFake: ['Ha! Cardboard!', 'Fooled you. Painted it myself.', 'Art wins again.'],
   caughtSneeze: ['Bless you! ...Wait.', 'Gesundheit. HEY!', 'Who sneezed in my field?'],
   snore: ['Zzz...', 'z z Z', '*snore*', '*dreams of sausages*'],
   flickerOff: ['*flicker*', 'Not again...', 'Stupid batteries.', 'Hello? Lantern?'],
@@ -237,7 +252,21 @@ const LINES = {
   gagGhost: ['Moo-ooo-ooo…', 'Tell the herd… I tried.', 'I see a light. Oh. Lantern.'],
   gagPoof: ['*cough*', '…', 'Still here. Sort of.'],
   win: ['Out. All of us.', 'Clean escape.', "Gate's behind us. Don't look back."],
+  bell: ['Ooh. Shiny.', 'Mine now.', 'Ding. Quietly.', 'Gold. On a cow. Finally.'],
+  bellWin: ['And the bell comes too.', 'Shiny AND free.', 'Ding ding. Home.'],
 };
+
+/** A plain stand-in if the golden bell model didn't load: a gold cone with a dark clapper. */
+function makeBellFallback(): THREE.Group {
+  const g = new THREE.Group();
+  const gold = new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.35, metalness: 0.4 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 0.32, 8), gold);
+  body.position.y = 0.2;
+  const clapper = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), new THREE.MeshStandardMaterial({ color: 0x4a4038 }));
+  clapper.position.y = 0.02;
+  g.add(body, clapper);
+  return g;
+}
 
 export class Stage {
   readonly level: Level;
@@ -259,6 +288,8 @@ export class Stage {
   private nextGoatTalk = performance.now() + 6000;
   private nextSnore = performance.now() + 2500;
   private lanterns: THREE.PointLight[] = [];
+  /** Tonight's golden cowbell (the daily bonus), if this stage has it. */
+  private bell: { obj: THREE.Group; base: THREE.Vector3; takenAt: number; light: THREE.PointLight } | null = null;
   private history: State[];
   private moves: Dir[] = [];
   private mode: 'intro' | 'play' | 'anim' | 'caught' | 'won' = 'play';
@@ -292,7 +323,7 @@ export class Stage {
     this.preview = opts.preview ?? false;
     this.place = opts.place ?? 'farm';
     document.body.dataset.place = this.place; // CSS: the vignette per place (black space, deep water)
-    bubbles.setLift(this.place === 'moon' ? MOON_FLOAT * 1.3 : this.place === 'sea' ? -0.35 : 0);
+    bubbles.setLift(this.place === 'sea' ? -0.35 : 0);
     this.demo = (opts.demo ?? false) || this.preview;
     this.fx = fxFor(world);
     this.level = makeLevel(def);
@@ -303,7 +334,9 @@ export class Stage {
     world.setScenery(this.board.size.w, this.board.size.d, opts.place);
     world.fit(this.board.size.w, this.board.size.d);
 
-    this.bessie = this.makeActor(makeCow(lookFor('Bessie', 0)), this.demo && !this.preview ? this.hideSpot() : L.start, Math.PI);
+    const bessieModel = makeCow(opts.bessie ?? lookFor('Bessie', 0));
+    if (opts.style) dressCow(bessieModel, opts.style);
+    this.bessie = this.makeActor(bessieModel, this.demo && !this.preview ? this.hideSpot() : L.start, Math.PI);
     // World look: on wide screens the camera follows Bessie (menus and the editor keep the whole board).
     if (!this.demo) world.setFocus(this.bessie.obj);
     L.pens.forEach((p, i) => {
@@ -355,6 +388,8 @@ export class Stage {
       this.poppedGoats.push(null);
     });
     L.munchers.forEach((p) => this.munchersA.push(this.makeActor(makeGoat(), p, Math.PI * 0.85)));
+
+    if (L.bell && !this.preview) this.makeBell(L.bell);
 
     this.history = [initState(L)];
     this.shown = this.history[0]!;
@@ -537,7 +572,7 @@ export class Stage {
       obj,
       rig,
       tail: obj.getObjectByName('tail') ?? null,
-      marker: this.place === 'moon' || this.place === 'sea' ? this.makeMarker() : null,
+      marker: this.place === 'sea' ? this.makeMarker() : null,
       from: p.clone(),
       to: p.clone(),
       start: 0,
@@ -619,33 +654,41 @@ export class Stage {
       this.applyIntro(t);
       if (t >= this.introTimes.end) this.endIntro();
     }
+    this.animateBell(time, now);
     const all = [this.bessie, ...this.popIns()];
     let animating = false;
     for (const a of all) {
       const k = a.dur > 0 ? Math.min(1, (now - a.start) / a.dur) : 1;
       if (k < 1) animating = true;
       const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
+      // Moon hops: a steady glide across (nothing slows you in a vacuum) and a flat-topped arc (hang time).
+      const moonGlide = this.place === 'moon' && a.hop >= 0.1;
+      const arc = (x: number) => (moonGlide ? Math.pow(Math.sin(Math.PI * x), 0.55) : Math.sin(Math.PI * x));
       if (a.rotWalk !== null) {
         // Walk facing the way he goes, arrive, then pivot on the spot to his new facing.
         const SPLIT = 0.58;
         const kw = Math.min(1, k / SPLIT);
-        a.obj.position.lerpVectors(a.from, a.to, ease(kw));
-        a.obj.position.y += Math.sin(Math.PI * kw) * a.hop;
+        a.obj.position.lerpVectors(a.from, a.to, moonGlide ? kw : ease(kw));
+        a.obj.position.y += arc(kw) * a.hop;
         if (k < SPLIT) a.obj.rotation.y = a.rotFrom + (a.rotWalk - a.rotFrom) * Math.min(1, kw * 2.5);
         else a.obj.rotation.y = a.rotWalk + (a.rotTo - a.rotWalk) * ease((k - SPLIT) / (1 - SPLIT));
       } else {
-        a.obj.position.lerpVectors(a.from, a.to, ease(k));
-        a.obj.position.y += Math.sin(Math.PI * k) * a.hop;
+        a.obj.position.lerpVectors(a.from, a.to, moonGlide ? k : ease(k));
+        a.obj.position.y += arc(k) * a.hop;
         a.obj.rotation.y = a.rotFrom + (a.rotTo - a.rotFrom) * ease(Math.min(1, k * 1.6));
       }
       // idle life: breathing / tiptoe bob
       a.rig.position.y = Math.max(0, Math.sin(time * 2.2 + a.phase)) * 0.012 + a.lift;
       if (this.place === 'moon') {
-        // Low gravity: everyone hangs a hand above the dust, drifting and slowly tumbling.
-        // Low gravity: everyone hangs about a cow's height up, bobbing and slowly rolling.
-        a.rig.position.y += MOON_FLOAT + Math.sin(time * 0.9 + a.phase) * 0.22;
-        a.obj.rotation.z = Math.sin(time * 0.5 + a.phase) * 0.2;
-        a.obj.rotation.x = Math.sin(time * 0.37 + a.phase * 1.3) * 0.14;
+        if (a.obj.getObjectByName('ufo')) {
+          // the saucer hovers just above the dust, rocking a little
+          a.rig.position.y += UFO_HOVER + Math.sin(time * 1.6 + a.phase) * 0.03;
+          a.obj.rotation.z = Math.sin(time * 1.1 + a.phase) * 0.035;
+        } else if (k >= 1) {
+          // Standing around in low gravity: every few seconds a little slow bounce on the spot.
+          const t = (time + a.phase * 3) % 4.5;
+          if (t < 1.1) a.rig.position.y += Math.pow(Math.sin((Math.PI * t) / 1.1), 0.6) * 0.06;
+        }
       } else if (this.place === 'sea') {
         // Swimming, head above the waves: a bob, the body pitching with each stroke, a sway.
         const inBoat = this.guards.includes(a) && a.obj.getObjectByName('rowboat') !== undefined;
@@ -675,6 +718,8 @@ export class Stage {
         if (this.place === 'sea') {
           // every swimmer makes a small splash; Bessie a bigger one
           if (!this.demo || a !== this.bessie) this.fx.splash(a.obj.position, a === this.bessie);
+        } else if (this.place === 'moon') {
+          if (!a.obj.getObjectByName('ufo')) this.fx.moonDust(a.obj.position, a === this.bessie);
         } else if (a === this.bessie && !this.demo) this.fx.dust(a.obj.position);
       }
     }
@@ -697,16 +742,15 @@ export class Stage {
       if (jaw) jaw.position.x = Math.sin(time * 9) * 0.012;
     });
 
-    // Dropped hay floats on the Moon and rocks in the current under water.
-    if (this.place !== 'farm' && this.place !== 'desert') {
+    // Dropped hay rocks in the current under water.
+    if (this.place === 'sea') {
       let i = 0;
       for (const obj of this.baleObjs.values()) {
         const rig = obj.children[0];
         if (rig) {
           const ph = i++ * 1.7;
-          rig.position.y = this.place === 'moon' ? 0.95 + Math.sin(time * 0.8 + ph) * 0.2 : -0.1 + Math.sin(time * 1.4 + ph) * 0.025;
-          rig.rotation.z = Math.sin(time * (this.place === 'moon' ? 0.4 : 1.2) + ph) * (this.place === 'moon' ? 0.22 : 0.06);
-          rig.rotation.x = this.place === 'moon' ? Math.sin(time * 0.3 + ph) * 0.15 : 0;
+          rig.position.y = -0.1 + Math.sin(time * 1.4 + ph) * 0.025;
+          rig.rotation.z = Math.sin(time * 1.2 + ph) * 0.06;
         }
       }
     }
@@ -885,7 +929,8 @@ export class Stage {
       }
       if (!isDrop(action)) action = dropFor(action);
     }
-    const r = step(this.level, cur, action);
+    const L0 = this.level;
+    const r = step(L0, cur, action);
     if (r.invalid) {
       this.bumpFeedback(action);
       if (isDrop(action)) {
@@ -905,9 +950,11 @@ export class Stage {
       this.handleCaught(r.caught);
       return;
     }
+    const hadBell = this.bellTaken;
     this.history.push(r.state);
     this.moves.push(action);
     this.mode = 'anim';
+    if (!hadBell && onBell(L0, r.state.b)) this.takeBell();
     this.board.setRings(r.state.b, []);
     if (r.won) {
       this.mode = 'won';
@@ -1333,6 +1380,11 @@ export class Stage {
     const guard = c.by === 'sleeper' ? this.sleepersA[c.guard] : this.guards[c.guard];
     const kind = c.by;
     const cow = this.caughtCow(c);
+    // Cardboard grass: the cutout she hid behind topples over.
+    if (c.fake) {
+      const at = this.board.toTile(cow.to);
+      if (at) window.setTimeout(() => !this.disposed && this.board.topple(at), STEP_MS + HIT_STOP_MS + 200);
+    }
     window.setTimeout(() => {
       if (this.disposed) return;
       // Large tier: after a short frozen beat, shake + one red vignette pulse + alarm.
@@ -1391,8 +1443,9 @@ export class Stage {
         jump();
         window.setTimeout(() => {
           if (this.disposed) return;
-          const line =
-            kind === 'dog'
+          const line = c.fake
+            ? LINES.caughtFake
+            : kind === 'dog'
               ? LINES.caughtDog
               : kind === 'bump'
                 ? LINES.caughtBump
@@ -1426,7 +1479,7 @@ export class Stage {
       sfx.win();
       this.fx.confetti(this.bessie.obj.position);
       this.world.addTrauma(0.3);
-      this.bubbles.say(this.bessie.obj, pick(LINES.win), { ms: 2500 });
+      this.bubbles.say(this.bessie.obj, pick(this.bellTaken ? LINES.bellWin : LINES.win), { ms: 2500 });
       const L = this.level;
       const [er, ec] = L.exit;
       // Out through the gate: away from the board edge the gate sits on.
@@ -1495,6 +1548,7 @@ export class Stage {
     });
     this.armed = false;
     this.lastGoat = null;
+    if (this.bell && this.bell.takenAt > 0 && !this.bellTaken) this.putBellBack();
     L.guards.forEach((g, i) => {
       const a = this.guards[i];
       if (!a) return;
@@ -1583,6 +1637,79 @@ export class Stage {
   /** World object for speech bubbles from outside (hints). */
   get bessieObj(): THREE.Object3D {
     return this.bessie.obj;
+  }
+
+  /** This stage has tonight's golden cowbell. */
+  get hasBell(): boolean {
+    return this.bell !== null;
+  }
+
+  /** Bessie has stood on the golden bell in this run (undo puts it back). */
+  get bellTaken(): boolean {
+    const L = this.level;
+    return !!L.bell && this.history.some((s) => onBell(L, s.b));
+  }
+
+  // ---------- the golden cowbell ----------
+  private makeBell(at: RC) {
+    const obj = new THREE.Group();
+    obj.add(modelCopy('goldbell') ?? makeBellFallback());
+    obj.scale.setScalar(ACTOR_SCALE);
+    const base = this.board.toWorld(at);
+    // Bobbing on the waves at sea; on the ground everywhere else.
+    if (this.place === 'sea') base.y = WATER_Y + 0.02;
+    else base.y += 0.12;
+    obj.position.copy(base);
+    // A warm glow so it reads as treasure at night, not as another prop.
+    const light = new THREE.PointLight(0xffd36b, 1.1, 1.8, 1.6);
+    light.position.set(0, 0.45, 0);
+    obj.add(light);
+    this.root.add(obj);
+    this.bell = { obj, base, takenAt: 0, light };
+  }
+
+  private animateBell(time: number, now: number) {
+    const b = this.bell;
+    if (!b) return;
+    if (b.takenAt === 0) {
+      // Waiting: a slow turn and a little swing, like it's ringing without a sound.
+      b.obj.visible = true;
+      b.obj.position.set(b.base.x, b.base.y + 0.08 + Math.sin(time * 2) * 0.06, b.base.z);
+      b.obj.rotation.set(0, time * 1.2, Math.sin(time * 3.1) * 0.18);
+      b.obj.scale.setScalar(ACTOR_SCALE);
+      b.light.intensity = 0.9 + Math.sin(time * 4) * 0.25;
+      return;
+    }
+    // Taken: it hops up over Bessie, spins, and shrinks into her (her own bell is gold now, in spirit).
+    const k = Math.min(1, (now - b.takenAt) / 650);
+    const head = this.bessie.obj.position;
+    const up = Math.sin(Math.PI * Math.min(1, k * 1.3)) * 0.9;
+    b.obj.position.set(
+      b.base.x + (head.x - b.base.x) * k,
+      b.base.y + (head.y + 0.6 - b.base.y) * k + up,
+      b.base.z + (head.z - b.base.z) * k
+    );
+    b.obj.rotation.set(0, time * 1.2 + k * 12, 0);
+    b.obj.scale.setScalar(ACTOR_SCALE * (k < 0.6 ? 1 + k * 0.6 : 1.36 * (1 - (k - 0.6) / 0.4)));
+    b.light.intensity = 1.6 * (1 - k);
+    b.obj.visible = k < 1;
+  }
+
+  private takeBell() {
+    const b = this.bell;
+    if (!b) return;
+    b.takenAt = performance.now();
+    sfx.bell();
+    this.fx.sparkle(b.base);
+    this.world.addTrauma(0.15);
+    this.bubbles.say(this.bessie.obj, pick(LINES.bell), { ms: 1600 });
+    this.events.onBell?.(true);
+  }
+
+  private putBellBack() {
+    if (!this.bell) return;
+    this.bell.takenAt = 0;
+    this.events.onBell?.(false);
   }
 
   dispose(): void {

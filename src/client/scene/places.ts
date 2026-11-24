@@ -10,6 +10,8 @@ export type TileTints = { a: number; b: number; tall: number; fence: number; exi
 /** Something placed next to the main building, offset in the building's own frame (tiles). */
 type NearHome = { model: ModelName; at: [number, number]; r: number; turn: number | 'random' };
 type Scatter = { model: ModelName; count: number; r: number; low: boolean; scale: [number, number] };
+/** A little scene: a few props arranged together (offsets in tiles), dropped `count` times around the farm. */
+type Spot = { items: { model: ModelName; at: [number, number]; turn?: number; scale?: number }[]; r: number; count: number };
 
 /** The scenery around the board. */
 export type PlaceScene = {
@@ -18,6 +20,10 @@ export type PlaceScene = {
   nearHome: NearHome[];
   /** Small things in a ring close around the board. */
   ring: Scatter[];
+  /** Little scenes around the farm (a pumpkin patch, a woodpile, crates by a dish...). */
+  spots: Spot[];
+  /** More small things, spread wider: they fill the edges of wide screens. */
+  wide: Scatter[];
   /** Big things far out behind the board (the fog turns them into a skyline). */
   far?: { model: ModelName; count: number; scale: [number, number] };
   /** The "trees" ('tree' is built by models.ts). */
@@ -97,6 +103,32 @@ export const PLACE_LOOKS: Record<Place, PlaceLook> = {
         { model: 'rock', count: 6, r: 0.3, low: true, scale: [0.7, 1.2] },
         { model: 'flowers', count: 10, r: 0.3, low: true, scale: [0.9, 1.2] },
       ],
+      spots: [
+        {
+          // a pumpkin patch
+          items: [
+            { model: 'pumpkin', at: [-0.6, -0.35], scale: 1.1 },
+            { model: 'pumpkin', at: [0.05, -0.4], scale: 0.85 },
+            { model: 'pumpkin', at: [0.65, -0.3] },
+            { model: 'pumpkin', at: [-0.55, 0.4], scale: 0.9 },
+            { model: 'pumpkin', at: [0.1, 0.35], scale: 1.2 },
+            { model: 'pumpkin', at: [0.7, 0.45], scale: 0.8 },
+          ],
+          r: 1.1,
+          count: 2,
+        },
+        { items: [{ model: 'tractor', at: [0, 0] }, { model: 'hay', at: [1.25, 0.5], turn: 0.4 }], r: 1.5, count: 1 },
+        { items: [{ model: 'woodpile', at: [0, 0] }, { model: 'stump', at: [1, 0.35] }], r: 1.1, count: 1 },
+        { items: [{ model: 'well', at: [0, 0] }], r: 0.7, count: 1 },
+        { items: [{ model: 'hay', at: [0, 0] }, { model: 'hay', at: [0.85, 0.15], turn: 0.3 }, { model: 'hay', at: [0.4, -0.75], turn: -0.2 }], r: 1.1, count: 1 },
+      ],
+      wide: [
+        { model: 'bush', count: 14, r: 0.45, low: false, scale: [0.9, 1.4] },
+        { model: 'flowers', count: 16, r: 0.3, low: true, scale: [0.9, 1.3] },
+        { model: 'rock', count: 6, r: 0.3, low: true, scale: [0.7, 1.3] },
+        { model: 'pumpkin', count: 6, r: 0.25, low: true, scale: [0.8, 1.2] },
+        { model: 'stump', count: 3, r: 0.35, low: false, scale: [0.9, 1.1] },
+      ],
       tall: { model: 'tree', count: 46, scale: [0.8, 1.5] },
       tufts: 220,
       sky: 'moon',
@@ -128,6 +160,23 @@ export const PLACE_LOOKS: Record<Place, PlaceLook> = {
       ring: [
         { model: 'pricklypear', count: 7, r: 0.35, low: false, scale: [0.8, 1.3] },
         { model: 'rock', count: 8, r: 0.3, low: true, scale: [0.7, 1.3] },
+      ],
+      spots: [
+        {
+          // the covered wagon, with its water barrels
+          items: [{ model: 'wagon', at: [0, 0] }, { model: 'barrel', at: [1.05, 0.55] }, { model: 'barrel', at: [1.3, -0.05], scale: 0.9 }],
+          r: 1.7,
+          count: 1,
+        },
+        { items: [{ model: 'barrel', at: [0, 0] }, { model: 'barrel', at: [0.45, 0.15] }, { model: 'barrel', at: [0.15, -0.42], scale: 0.9 }], r: 0.8, count: 1 },
+        { items: [{ model: 'skull', at: [0, 0] }, { model: 'rock', at: [0.6, 0.3], scale: 0.7 }], r: 0.7, count: 2 },
+        { items: [{ model: 'trough', at: [0, 0] }, { model: 'barrel', at: [0.75, 0.45], scale: 0.85 }], r: 1.1, count: 1 },
+      ],
+      wide: [
+        { model: 'tumbleweed', count: 10, r: 0.3, low: true, scale: [0.7, 1.2] },
+        { model: 'pricklypear', count: 6, r: 0.35, low: false, scale: [0.8, 1.3] },
+        { model: 'rock', count: 10, r: 0.3, low: true, scale: [0.7, 1.4] },
+        { model: 'skull', count: 2, r: 0.3, low: true, scale: [0.9, 1.1] },
       ],
       far: { model: 'mesa', count: 6, scale: [1.3, 2.2] },
       tall: { model: 'saguaro', count: 24, scale: [0.8, 1.4] },
@@ -166,6 +215,18 @@ export const PLACE_LOOKS: Record<Place, PlaceLook> = {
         { model: 'cheese', count: 2, r: 0.35, low: false, scale: [0.7, 1] },
         { model: 'rock', count: 7, r: 0.3, low: true, scale: [0.6, 1.4] },
       ],
+      spots: [
+        { items: [{ model: 'dish', at: [0, 0] }, { model: 'crate', at: [1, 0.6] }, { model: 'crate', at: [1.4, 0.15], turn: 0.5 }], r: 1.5, count: 1 },
+        { items: [{ model: 'crate', at: [0, 0] }, { model: 'crate', at: [0.42, 0.05] }, { model: 'crate', at: [0.2, -0.42], turn: 0.3 }], r: 0.8, count: 3 },
+        { items: [{ model: 'mast', at: [0, 0] }], r: 0.5, count: 1 },
+        { items: [{ model: 'probe', at: [0, 0] }, { model: 'rock', at: [0.8, 0.3], scale: 0.8 }], r: 1, count: 1 },
+      ],
+      wide: [
+        { model: 'rock', count: 12, r: 0.3, low: true, scale: [0.6, 1.5] },
+        { model: 'cheese', count: 3, r: 0.35, low: false, scale: [0.7, 1] },
+        { model: 'crate', count: 4, r: 0.3, low: true, scale: [0.9, 1] },
+        { model: 'spire', count: 3, r: 0.35, low: false, scale: [0.6, 1] },
+      ],
       far: { model: 'dome', count: 3, scale: [1.4, 2.2] },
       tall: { model: 'spire', count: 7, scale: [1, 1.8] },
       tufts: 140,
@@ -201,6 +262,21 @@ export const PLACE_LOOKS: Record<Place, PlaceLook> = {
       ring: [
         { model: 'buoy', count: 5, r: 0.3, low: false, scale: [0.8, 1.1] },
         { model: 'island', count: 2, r: 1, low: false, scale: [0.55, 0.8] },
+      ],
+      spots: [
+        {
+          // what's left of a cargo: a barrel, a crate and a log, drifting together
+          items: [{ model: 'barrel', at: [0, 0] }, { model: 'crate', at: [0.6, 0.35], turn: 0.6 }, { model: 'driftlog', at: [-0.35, 0.85], turn: 0.2 }],
+          r: 1.2,
+          count: 3,
+        },
+        { items: [{ model: 'seastack', at: [0, 0] }], r: 1.4, count: 2 },
+      ],
+      wide: [
+        { model: 'lifering', count: 4, r: 0.3, low: true, scale: [0.9, 1.1] },
+        { model: 'driftlog', count: 4, r: 0.5, low: true, scale: [0.8, 1.1] },
+        { model: 'buoy', count: 4, r: 0.3, low: false, scale: [0.8, 1] },
+        { model: 'barrel', count: 2, r: 0.3, low: true, scale: [0.9, 1] },
       ],
       far: { model: 'island', count: 5, scale: [1.1, 1.9] },
       tall: { model: 'sailboat', count: 4, scale: [0.9, 1.3] },

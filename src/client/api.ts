@@ -1,6 +1,7 @@
 // Calls to the Devvit server (/api/*). Falls back to an offline day when the server isn't reachable
 // (e.g. opening the built client locally), so the game is always playable.
 import type {
+  ShopBuyResponse,
   FarmPlay,
   FarmCompleteRequest,
   FarmCompleteResponse,
@@ -20,6 +21,7 @@ import { levelById } from '../shared/levels';
 import { makeLevel } from '../shared/logic';
 import { solve } from '../shared/solver';
 import { isPlace, type LevelDef } from '../shared/types';
+import type { StyleId } from '../shared/shop';
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; message: string };
 
@@ -73,8 +75,11 @@ export async function fetchInit(): Promise<{ data: InitResponse; offline: boolea
       place: plan.place,
       levels: plan.levels,
       progress: plan.levels.map(() => null),
-      streak: { current: 0, best: 0, lastDay: 0 },
+      streak: { current: 0, best: 0, lastDay: 0, missed: 0, saved: 0 },
       herd: { today: 0, total: 0 },
+      bells: 0,
+      bellsTaken: 0,
+      clover: { balance: 0, owned: [] },
       farm: param === null && new URLSearchParams(window.location.search).get('farm') === 'preview' ? previewFarm() : null,
     },
   };
@@ -94,6 +99,14 @@ export function postStageStart(day: number, stage: number): Promise<ApiResult<St
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ day, stage }),
+  });
+}
+
+export function postShopBuy(style: StyleId): Promise<ApiResult<ShopBuyResponse>> {
+  return call<ShopBuyResponse>('/api/shop/buy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ style }),
   });
 }
 

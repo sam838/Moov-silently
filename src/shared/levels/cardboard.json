@@ -1,0 +1,715 @@
+[
+  {
+    "id": "n02-1-k",
+    "name": "Rescue Pearl",
+    "friends": [
+      "Pearl"
+    ],
+    "map": [
+      "H#HHE#H",
+      ".......",
+      ".......",
+      "T.H..H.",
+      "T..P.TH",
+      ".....KT",
+      "..HTHT.",
+      "...T...",
+      "....S.."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [5, 0],
+          [5, 1],
+          [5, 2],
+          [5, 3],
+          [5, 4],
+          [5, 5]
+        ]
+      }
+    ],
+    "par": 15,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n02-2-k",
+    "name": "Paper Meadow",
+    "friends": [
+      "Ginger"
+    ],
+    "map": [
+      "####EH#",
+      "T......",
+      "..TTTHH",
+      ".......",
+      "......K",
+      ".H.P..T",
+      "....H.T",
+      "....H.T",
+      "...S..."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [4, 3],
+          [4, 4],
+          [4, 5]
+        ]
+      },
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [2, 2],
+          [3, 2],
+          [4, 2],
+          [5, 2]
+        ]
+      }
+    ],
+    "par": 22,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n02-3-k",
+    "name": "Painted Trap",
+    "friends": [
+      "Waffles",
+      "Moonpie"
+    ],
+    "map": [
+      "##EHH##",
+      "....KT.",
+      ".....P.",
+      "TT.T.H.",
+      "THPK..H",
+      ".......",
+      "..T....",
+      ".TT.H..",
+      "...S..."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [6, 0],
+          [6, 1],
+          [6, 2],
+          [6, 3],
+          [6, 4],
+          [6, 5],
+          [6, 6]
+        ]
+      },
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [1, 3],
+          [2, 3],
+          [3, 3],
+          [4, 3]
+        ]
+      }
+    ],
+    "par": 28,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n09-1-k",
+    "name": "Rescue Maple",
+    "friends": [
+      "Maple"
+    ],
+    "map": [
+      "#E##H#H",
+      ".......",
+      ".TK....",
+      ".T.....",
+      ".......",
+      ".P....H",
+      "H.....T",
+      ".....TT",
+      "..S...."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 2,
+        "path": [
+          [2, 0],
+          [2, 1],
+          [2, 2],
+          [2, 3],
+          [2, 4]
+        ]
+      }
+    ],
+    "par": 13,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n09-2-k",
+    "name": "Flat Grass",
+    "friends": [
+      "Olive"
+    ],
+    "map": [
+      "HHH#EHH",
+      ".T..TT.",
+      "TT..TT.",
+      "....PK.",
+      ".H.....",
+      ".......",
+      "...H...",
+      ".......",
+      "....S.."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [3, 0],
+          [3, 1],
+          [3, 2],
+          [3, 3]
+        ]
+      },
+      {
+        "kind": "farmer",
+        "range": 2,
+        "path": [
+          [2, 3],
+          [2, 4],
+          [2, 5],
+          [1, 5]
+        ]
+      }
+    ],
+    "par": 14,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n09-3-k",
+    "name": "Arts and Crafts",
+    "friends": [
+      "Pearl",
+      "Ginger"
+    ],
+    "map": [
+      "###HE#H",
+      ".......",
+      ".K....H",
+      ".TP..PH",
+      "HT..TT.",
+      ".....KT",
+      "...T...",
+      "...THH.",
+      "..S...."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 2,
+        "path": [
+          [2, 3],
+          [3, 3],
+          [4, 3]
+        ]
+      },
+      {
+        "kind": "dog",
+        "range": 2,
+        "path": [
+          [2, 4],
+          [3, 4],
+          [4, 4],
+          [5, 4],
+          [5, 3],
+          [5, 2]
+        ]
+      }
+    ],
+    "par": 24,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n16-1-k",
+    "name": "Rescue Toffee",
+    "friends": [
+      "Toffee"
+    ],
+    "map": [
+      "HH##E#H",
+      "...T...",
+      "..HTP..",
+      "H.T....",
+      "..K....",
+      "HTT....",
+      "....H..",
+      "..H..T.",
+      "...S..."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [4, 3],
+          [4, 4],
+          [4, 5],
+          [4, 6]
+        ]
+      }
+    ],
+    "par": 13,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n16-2-k",
+    "name": "Too Good to Be Grass",
+    "friends": [
+      "Dolly"
+    ],
+    "map": [
+      "H##E###",
+      ".....P.",
+      ".......",
+      ".......",
+      "..H.KT.",
+      "...TTTT",
+      "...H..T",
+      "H...T..",
+      ".....S."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [1, 4],
+          [2, 4],
+          [3, 4]
+        ]
+      },
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [1, 0],
+          [2, 0],
+          [3, 0],
+          [4, 0],
+          [5, 0]
+        ]
+      }
+    ],
+    "par": 20,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n16-3-k",
+    "name": "Cardboard Country",
+    "friends": [
+      "Maple",
+      "Olive"
+    ],
+    "map": [
+      "HHE#HH#",
+      "...KTTP",
+      "..TT.K.",
+      "..T..T.",
+      ".....HP",
+      "..TTT..",
+      "..H.T.T",
+      "......H",
+      ".....S."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [4, 0],
+          [5, 0],
+          [6, 0],
+          [7, 0]
+        ]
+      },
+      {
+        "kind": "dog",
+        "range": 2,
+        "path": [
+          [2, 3],
+          [2, 4],
+          [2, 5]
+        ]
+      }
+    ],
+    "par": 31,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n23-1-k",
+    "name": "Creaky Hideout",
+    "friends": [
+      "Pickles"
+    ],
+    "map": [
+      "##E###H",
+      ".......",
+      ".H.....",
+      "...P...",
+      "..K....",
+      "HHTT...",
+      "..T....",
+      "..TTH..",
+      "....S.."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [4, 2],
+          [4, 3],
+          [4, 4]
+        ]
+      }
+    ],
+    "par": 14,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n23-2-k",
+    "name": "Prop Department",
+    "friends": [
+      "Biscuit"
+    ],
+    "map": [
+      "####E#H",
+      ".......",
+      ".....TH",
+      "....PT.",
+      ".....T.",
+      ".T.....",
+      ".K.....",
+      ".T..THH",
+      "....S.."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [6, 2],
+          [6, 3],
+          [6, 4],
+          [6, 5]
+        ]
+      },
+      {
+        "kind": "farmer",
+        "range": 2,
+        "path": [
+          [3, 6],
+          [4, 6],
+          [5, 6],
+          [6, 6],
+          [6, 5],
+          [6, 4]
+        ]
+      }
+    ],
+    "par": 16,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n23-3-k",
+    "name": "Glue and Glitter",
+    "friends": [
+      "Toffee",
+      "Dolly"
+    ],
+    "map": [
+      "HHHE#H#",
+      ".......",
+      ".P.....",
+      "...K.H.",
+      "T..PT..",
+      "TT.....",
+      "T.K.H..",
+      "..T....",
+      "...S..."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [2, 2],
+          [3, 2],
+          [4, 2]
+        ]
+      },
+      {
+        "kind": "dog",
+        "range": 2,
+        "path": [
+          [3, 1],
+          [4, 1],
+          [5, 1]
+        ]
+      }
+    ],
+    "par": 29,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n30-1-k",
+    "name": "Squeaky Corner",
+    "friends": [
+      "Bluebell"
+    ],
+    "map": [
+      "#HHEH##",
+      ".......",
+      "....HP.",
+      ".......",
+      "...H.TT",
+      ".T...TT",
+      ".TT...T",
+      "..T...K",
+      ".....S."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 2,
+        "path": [
+          [7, 3],
+          [7, 4],
+          [7, 5],
+          [7, 6]
+        ]
+      }
+    ],
+    "par": 14,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n30-2-k",
+    "name": "Nice Try, Farmer",
+    "friends": [
+      "Nutmeg"
+    ],
+    "map": [
+      "HHH#HE#",
+      ".......",
+      ".P...H.",
+      "....K..",
+      "H...T.T",
+      "..T....",
+      ".TTH...",
+      ".T.TTT.",
+      "..S...."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [3, 0],
+          [3, 1],
+          [3, 2],
+          [3, 3]
+        ]
+      },
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [5, 4],
+          [6, 4],
+          [7, 4]
+        ]
+      }
+    ],
+    "par": 20,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n30-3-k",
+    "name": "Stage Scenery",
+    "friends": [
+      "Pickles",
+      "Biscuit"
+    ],
+    "map": [
+      "#H##HE#",
+      "..P....",
+      "H...KK.",
+      "..TTTPT",
+      ".......",
+      "...HT..",
+      ".H..T..",
+      ".......",
+      "....S.."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 2,
+        "path": [
+          [7, 0],
+          [7, 1],
+          [7, 2],
+          [7, 3],
+          [7, 4],
+          [7, 5],
+          [6, 5],
+          [5, 5]
+        ]
+      },
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [2, 1],
+          [2, 2],
+          [2, 3],
+          [2, 4],
+          [1, 4]
+        ]
+      }
+    ],
+    "par": 24,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n37-1-k",
+    "name": "Clover Loop",
+    "friends": [
+      "Lulu"
+    ],
+    "map": [
+      "#EH##HH",
+      ".......",
+      "K.TTTT.",
+      "T.H....",
+      ".TP.TT.",
+      ".T.....",
+      ".......",
+      ".....H.",
+      ".S....."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [2, 1],
+          [2, 2],
+          [2, 3],
+          [2, 4]
+        ]
+      }
+    ],
+    "par": 16,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n37-2-k",
+    "name": "Fake Meadow",
+    "friends": [
+      "Marigold"
+    ],
+    "map": [
+      "#HHH#E#",
+      ".TT....",
+      "..K....",
+      "TT.....",
+      "T.H.P.T",
+      "H...TTT",
+      "......H",
+      ".......",
+      "....S.."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [2, 4],
+          [2, 5],
+          [2, 6]
+        ]
+      },
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [2, 1],
+          [3, 1],
+          [4, 1],
+          [5, 1],
+          [6, 1]
+        ]
+      }
+    ],
+    "par": 14,
+    "twist": "cardboard"
+  },
+  {
+    "id": "n37-3-k",
+    "name": "Two-Dimensional",
+    "friends": [
+      "Bluebell",
+      "Nutmeg"
+    ],
+    "map": [
+      "#H#HHEH",
+      ".......",
+      "....KTT",
+      "...PHKP",
+      "......H",
+      ".....H.",
+      ".......",
+      ".......",
+      ".....S."
+    ],
+    "guards": [
+      {
+        "kind": "farmer",
+        "range": 3,
+        "path": [
+          [1, 0],
+          [1, 1],
+          [1, 2],
+          [1, 3],
+          [1, 4],
+          [1, 5]
+        ]
+      },
+      {
+        "kind": "farmer",
+        "range": 2,
+        "path": [
+          [2, 5],
+          [3, 5],
+          [4, 5],
+          [4, 4],
+          [4, 3]
+        ]
+      }
+    ],
+    "par": 30,
+    "twist": "cardboard"
+  }
+]

@@ -23,11 +23,11 @@ describe('prototype levels', () => {
     expect(res).not.toBeNull();
     expect(res!.moves.length).toBe(par);
     expect(L.par).toBe(par);
-    expect(replay(L, res!.moves)).toEqual({ won: true, moves: par });
+    expect(replay(L, res!.moves)).toMatchObject({ won: true, moves: par });
   });
 
   it('proto-1 known solution wins in 9', () => {
-    expect(replay(level('proto-1'), seq('uuuwuuuuu'))).toEqual({ won: true, moves: 9 });
+    expect(replay(level('proto-1'), seq('uuuwuuuuu'))).toMatchObject({ won: true, moves: 9 });
   });
 
   it('proto-1 naive route gets caught (blocked by farmer, then steps into his lantern)', () => {
@@ -142,7 +142,7 @@ describe('replay', () => {
     expect(replay(level('proto-1'), seq('duuuwuuuuu')).won).toBe(false);
   });
   it('does not count moves after a win', () => {
-    expect(replay(level('proto-1'), seq('uuuwuuuuuw'))).toEqual({ won: true, moves: 9 });
+    expect(replay(level('proto-1'), seq('uuuwuuuuuw'))).toMatchObject({ won: true, moves: 9 });
   });
 });
 

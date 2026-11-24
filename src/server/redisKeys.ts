@@ -3,6 +3,10 @@ export const K = {
   leaderboard: (day: number) => `lb:day:${day}`,
   progress: (userId: string, day: number) => `progress:${userId}:${day}`,
   streak: (userId: string) => `streak:${userId}`,
+  /** Golden cowbells a player took home (hash: day -> stage). Its length is their bell count. */
+  bells: (userId: string) => `bells:${userId}`,
+  /** Clover shop: `balance`, `earned` (all-time), and `own:{styleId}` = '1' for each style bought. */
+  clover: (userId: string) => `clover:${userId}`,
   herdDay: (day: number) => `herd:day:${day}`,
   herdTotal: () => 'herd:total',
   usernames: () => 'usernames',

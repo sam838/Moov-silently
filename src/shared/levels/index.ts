@@ -1,11 +1,13 @@
 // Level pool access + runtime validation of level JSON (also used for player-made farms later).
 import poolJson from './pool.json';
 import generatedJson from './generated.json';
+import cardboardJson from './cardboard.json';
 import scheduleJson from './schedule.json';
+import bellsJson from './bells.json';
 import type { GuardDef, LevelDef, MoveDir, RC, Twist } from '../types';
 
-const TILE_CHARS = new Set(['.', 'T', 'H', '#', 'S', 'P', 'E', 'Z', 'C', 'G', 'M']);
-const TWISTS: readonly Twist[] = ['none', 'sleeper', 'flicker', 'sneeze', 'scarecrow', 'goat'];
+const TILE_CHARS = new Set(['.', 'T', 'K', 'H', '#', 'S', 'P', 'E', 'Z', 'C', 'G', 'M']);
+const TWISTS: readonly Twist[] = ['none', 'sleeper', 'flicker', 'sneeze', 'scarecrow', 'goat', 'cardboard'];
 const MOVE_DIRS: readonly MoveDir[] = ['up', 'down', 'left', 'right'];
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -76,11 +78,24 @@ export function parseLevelDef(v: unknown): LevelDef {
     if (!Number.isInteger(v.bales) || v.bales < 0 || v.bales > 5) throw new Error('bad bales');
     if (v.bales > 0) def.bales = v.bales;
   }
+  if (v.bell !== undefined) {
+    const bell = parseRC(v.bell);
+    const ch = map[bell[0]]?.[bell[1]];
+    if (ch !== '.' && ch !== 'T' && ch !== 'K') throw new Error('the golden bell must sit on open ground');
+    def.bell = bell;
+  }
   return def;
 }
 
-/** Hand-made levels (pool.json) + solver-checked generated levels (generated.json). */
-export const POOL: readonly LevelDef[] = [...poolJson, ...generatedJson].map(parseLevelDef);
+/** Tonight's golden cowbells, by level id (written by tools/place-bells.ts). */
+const BELLS: ReadonlyMap<string, unknown> = new Map(Object.entries(bellsJson));
+
+/** Hand-made levels (pool.json) + solver-checked generated levels (generated.json, cardboard.json), with bells. */
+export const POOL: readonly LevelDef[] = [...poolJson, ...generatedJson, ...cardboardJson].map((raw) => {
+  const def = parseLevelDef(raw);
+  const bell = BELLS.get(def.id);
+  return bell === undefined ? def : parseLevelDef({ ...def, bell });
+});
 
 /** Night N (1-based) plays SCHEDULE[N-1]: [easy, medium, hard]. Written by tools/generate-levels.ts. */
 export const SCHEDULE: readonly (readonly [string, string, string])[] = scheduleJson.map((ids) => {

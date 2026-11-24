@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { context, reddit, redis } from '@devvit/web/server';
 import { K } from '../redisKeys';
 import type {
+  CloverState,
   ErrorResponse,
   InitResponse,
   LeaderboardResponse,
@@ -9,7 +10,9 @@ import type {
   ShareResponse,
   StageStartResponse,
   StageProgress,
+  ShopBuyResponse,
 } from '../../shared/api';
+import { isStyleId } from '../../shared/shop';
 import { dayNumber, msUntilNextDay, planForDay } from '../../shared/daily';
 import { formatTime, officialTime } from '../../shared/time';
 import { ALL_ACTIONS, makeLevel, replay, starsFor } from '../../shared/logic';
@@ -17,7 +20,11 @@ import { solve } from '../../shared/solver';
 import type { Dir, LevelDef } from '../../shared/types';
 import {
   addToHerd,
+  bellCount,
+  bellsTaken,
   bumpStreak,
+  buyStyle,
+  getClover,
   getHerd,
   getProgress,
   getStreak,
@@ -34,7 +41,8 @@ export const api = new Hono();
 
 const MAX_MOVES = 500;
 const fail = (message: string): ErrorResponse => ({ status: 'error', message });
-const emptyStreak = { current: 0, best: 0, lastDay: 0 };
+const emptyStreak = { current: 0, best: 0, lastDay: 0, missed: 0, saved: 0 };
+const emptyClover = (): CloverState => ({ balance: 0, owned: [] });
 
 function parFor(def: LevelDef): number {
   if (def.par !== undefined) return def.par;
@@ -57,12 +65,15 @@ api.get('/init', async (c) => {
     const day = dayNumber(now);
     const plan = planForDay(day);
     const { userId } = context;
-    const [username, progress, streak, herd, farm] = await Promise.all([
+    const [username, progress, streak, herd, farm, bells, taken, clover] = await Promise.all([
       currentUsername(),
       userId ? getProgress(userId, day) : Promise.resolve(Array.from({ length: STAGES }, () => null)),
       userId ? getStreak(userId, day) : Promise.resolve(emptyStreak),
       getHerd(day),
       farmForPost().catch(() => null),
+      userId ? bellCount(userId).catch(() => 0) : Promise.resolve(0),
+      userId ? bellsTaken(userId).catch(() => 0) : Promise.resolve(0),
+      userId ? getClover(userId).catch(() => emptyClover()) : Promise.resolve(emptyClover()),
     ]);
     return c.json<InitResponse>({
       type: 'init',
@@ -75,6 +86,9 @@ api.get('/init', async (c) => {
       progress,
       streak,
       herd,
+      bells,
+      bellsTaken: taken,
+      clover,
       farm,
     });
   } catch (error) {
@@ -141,7 +155,7 @@ api.post('/stage-complete', async (c) => {
   if (started !== null) {
     official = officialTime(now - started, clientMs, result.moves);
   }
-  const mine: StageProgress = { moves: result.moves, stars, timeMs: official };
+  const mine: StageProgress = { moves: result.moves, stars, timeMs: official, bell: result.bell };
 
   if (!userId) {
     // Logged-out players can play, but nothing is saved.
@@ -159,11 +173,17 @@ api.post('/stage-complete', async (c) => {
       rank: null,
       streak: emptyStreak,
       herd: await getHerd(today),
+      bell: result.bell,
+      newBell: false,
+      bells: 0,
+      bellsTaken: 0,
+      clover: emptyClover(),
+      cloverGained: 0,
     });
   }
 
   try {
-    const { best, firstClear } = await saveStage(userId, today, stage, mine);
+    const { best, firstClear, newBell, clover: cloverGained } = await saveStage(userId, today, stage, mine);
     const herd = firstClear ? await addToHerd(today, def.friends.length) : await getHerd(today);
     const progress = await getProgress(userId, today);
     const dayDone = progress.every((p) => p !== null);
@@ -191,6 +211,12 @@ api.post('/stage-complete', async (c) => {
       rank,
       streak,
       herd,
+      bell: result.bell,
+      newBell,
+      bells: await bellCount(userId),
+      bellsTaken: await bellsTaken(userId),
+      clover: await getClover(userId),
+      cloverGained,
     });
   } catch (error) {
     console.error('API stage-complete error:', error);
@@ -223,12 +249,15 @@ function shareText(day: number, names: string[], progress: (StageProgress | null
   const star = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
   const rows = progress.map(
     (p, i) =>
-      `${star(p?.stars ?? 0)} ${names[i] ?? `Stage ${i + 1}`}: ${p ? `${p.timeMs !== null ? `${formatTime(p.timeMs)}, ` : ''}${p.moves} moves` : 'not cleared'}`
+      `${star(p?.stars ?? 0)} ${names[i] ?? `Stage ${i + 1}`}: ${p ? `${p.timeMs !== null ? `${formatTime(p.timeMs)}, ` : ''}${p.moves} moves${p.bell ? ' 🔔' : ''}` : 'not cleared'}`
   );
   const timed = progress.every((p) => p?.timeMs !== null && p?.timeMs !== undefined);
   const total = timed ? formatTime(progress.reduce((s, p) => s + (p?.timeMs ?? 0), 0)) : null;
   const stars = progress.reduce((s, p) => s + (p?.stars ?? 0), 0);
-  const extra = [rank ? `#${rank} tonight` : null, streak > 1 ? `🔥 ${streak}-night streak` : null].filter(Boolean).join(', ');
+  const bell = progress.some((p) => p?.bell);
+  const extra = [rank ? `#${rank} tonight` : null, streak > 1 ? `🔥 ${streak}-night streak` : null, bell ? '🔔 golden bell' : null]
+    .filter(Boolean)
+    .join(', ');
   const signOff = stars === 9 ? 'Ghost cow. Nobody saw a thing.' : (SIGN_OFFS[day % SIGN_OFFS.length] ?? 'Moo.');
   return [
     `**🐄 Moo-ve Quietly, night ${day}: ${total ? `${total}, ` : ''}${stars}/9 stars**${extra ? ` (${extra})` : ''}`,
@@ -269,6 +298,28 @@ api.post('/share', async (c) => {
     console.error('API share error:', error);
     await redis.del(K.shared(userId, today)).catch(() => undefined);
     return c.json<ErrorResponse>(fail('Could not post your comment'), 500);
+  }
+});
+
+/** The clover shop: buy a style for Bessie. Prices live in shared/shop.ts; the server checks the balance. */
+api.post('/shop/buy', async (c) => {
+  const { userId } = context;
+  if (!userId) return c.json<ErrorResponse>(fail('Log in to shop'), 401);
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json<ErrorResponse>(fail('Bad JSON'), 400);
+  }
+  const style = isRecord(body) ? body.style : undefined;
+  if (!isStyleId(style)) return c.json<ErrorResponse>(fail('No such style'), 400);
+  try {
+    const r = await buyStyle(userId, style);
+    if (!r.ok) return c.json<ErrorResponse>(fail(r.message), 409);
+    return c.json<ShopBuyResponse>({ type: 'shop-buy', ok: true, clover: r.clover });
+  } catch (error) {
+    console.error('API shop error:', error);
+    return c.json<ErrorResponse>(fail('Could not buy that'), 500);
   }
 });
 

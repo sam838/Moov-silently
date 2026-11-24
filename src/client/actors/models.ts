@@ -2,6 +2,7 @@
 // Every model faces +Z and stands on y = 0. One tile = 1 unit.
 import * as THREE from 'three';
 import type { Place } from '../../shared/types';
+import type { StyleId } from '../../shared/shop';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { hasModel, modelCopy, type ModelName, type Recolor } from './assets';
 
@@ -86,6 +87,34 @@ const FALLBACK_LOOKS: CowLook[] = [
 ];
 export function lookFor(name: string, i: number): CowLook {
   return COW_LOOKS[name] ?? FALLBACK_LOOKS[i % FALLBACK_LOOKS.length] ?? FALLBACK_LOOKS[0]!;
+}
+
+const STYLE_MODEL: Record<StyleId, ModelName> = {
+  strawhat: 'style_strawhat',
+  flowers: 'style_flowers',
+  shades: 'style_shades',
+  boppers: 'style_boppers',
+  snorkel: 'style_snorkel',
+  crown: 'style_crown',
+};
+
+/**
+ * Put a clover-shop style on a cow. Styles are authored in the cow model's own Blockbench space, so the
+ * style goes in at the model root and is then re-parented onto the head (keeping where it is), which
+ * makes it follow every nod and tumble. Does nothing on the code-built fallback cow.
+ */
+export function dressCow(cow: THREE.Object3D, style: StyleId): void {
+  const head = cow.getObjectByName('head');
+  const space = cow.getObjectByName('cow');
+  const item = modelCopy(STYLE_MODEL[style]);
+  if (!head || !space || !item) return;
+  item.name = 'style';
+  const scale = head.scale.clone();
+  head.scale.setScalar(1); // authored for the plain head; Bessie's bigger head scales it back up below
+  space.add(item);
+  cow.updateMatrixWorld(true);
+  head.attach(item);
+  head.scale.copy(scale);
 }
 
 /** Returns a group whose child named "rig" can be bobbed/rotated for animation. */

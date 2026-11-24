@@ -31,6 +31,8 @@ export type BurstOptions = {
 export type Fx = {
   burst: (at: THREE.Vector3, o: BurstOptions) => void;
   dust: (at: THREE.Vector3, big?: boolean) => void;
+  /** On the Moon: grey dust thrown up in clean arcs that falls straight back (no air, so no cloud). */
+  moonDust: (at: THREE.Vector3, big?: boolean) => void;
   /** At sea: droplets thrown up and an expanding ring on the water. */
   splash: (at: THREE.Vector3, big?: boolean) => void;
   sparkle: (at: THREE.Vector3) => void;
@@ -156,6 +158,18 @@ export function createFx(world: World): Fx {
         life: big ? 0.55 : 0.32,
         drag: 5,
         shape: 'ball',
+      }),
+    moonDust: (at, big = false) =>
+      burst(at.clone().setY(0.14), {
+        count: big ? 16 : 8,
+        colors: [0xbcbec5, 0xa9abb3, 0x8d8f97],
+        speed: big ? 1.9 : 1.3,
+        up: 0.6,
+        size: big ? 0.07 : 0.055,
+        life: big ? 0.95 : 0.75,
+        gravity: -4.2,
+        drag: 0,
+        shape: 'cube',
       }),
     splash: (at, big = false) => {
       burst(at.clone().setY(0.12), {

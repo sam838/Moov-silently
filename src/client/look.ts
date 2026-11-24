@@ -12,5 +12,17 @@ function lookParam(): string | null {
 }
 
 export const WORLD_LOOK = lookParam() !== 'board';
+
+/**
+ * The land around the farm is laid out like a real little farm (the default): barn and silo by the crop
+ * field, the farmer's house on the road, his flower garden and pond. ?scenery=v1 shows the old scatter.
+ */
+export const SCENERY_V2 = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('scenery') !== 'v1';
+  } catch {
+    return true;
+  }
+})();
 /** The meadow's height in the world look: just under the tile tops, so the field and the board meet. */
 export const WORLD_GROUND_Y = 0.108;

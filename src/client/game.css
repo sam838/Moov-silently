@@ -2064,3 +2064,1093 @@ body.flash::before {
     margin: 2px 0 2px;
   }
 }
+
+/* ---------- golden cowbell (daily bonus) ---------- */
+.bell-ico {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  vertical-align: -0.12em;
+  image-rendering: pixelated;
+}
+/* hangs off the top-left corner of the stage tile that hides tonight's bell */
+.stage-tile .bell-tag {
+  position: absolute;
+  top: -10px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #3b2a12;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), inset 0 0 0 2px #f2c230;
+  font-size: 16px;
+  transform: rotate(-8deg);
+  animation: bell-swing 2.4s ease-in-out infinite;
+}
+.stage-tile .bell-tag.got {
+  background: #f2c230;
+  box-shadow: 0 2px 0 #7d5a08, inset 0 0 0 2px #fffbe0;
+  animation: none;
+}
+@keyframes bell-swing {
+  0%, 70%, 100% { transform: rotate(-8deg); }
+  78% { transform: rotate(14deg); }
+  86% { transform: rotate(-14deg); }
+  93% { transform: rotate(6deg); }
+}
+.hud-bell {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 15px;
+  opacity: 0.45;
+  filter: grayscale(0.7);
+  transition: opacity 200ms, filter 200ms;
+}
+.hud-bell.got {
+  opacity: 1;
+  filter: drop-shadow(0 0 4px rgba(255, 211, 107, 0.9));
+  animation: bell-pop 420ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes bell-pop {
+  from { transform: scale(0.4); }
+  to { transform: scale(1); }
+}
+.menu-panel .status .bells {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #8a5f06;
+  font-weight: 700;
+}
+.bell-won,
+.bell-miss {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 6px auto 2px;
+  font-size: 15px;
+}
+.bell-won .bell-ico {
+  font-size: 22px;
+  filter: drop-shadow(0 0 5px rgba(255, 211, 107, 0.8));
+}
+.bell-miss {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.bell-miss .bell-ico {
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-tile .bell-tag,
+  .hud-bell.got {
+    animation: none;
+  }
+}
+.menu-panel .status .streak.at-risk {
+  color: #a4440f;
+}
+
+/* ---------- Bessie's wardrobe ---------- */
+.coat-sw {
+  flex: none;
+  display: inline-block;
+  width: 26px;
+  height: 18px;
+  border-radius: 3px;
+  background:
+    radial-gradient(circle at 28% 38%, var(--s) 0 3.5px, transparent 4px),
+    radial-gradient(circle at 70% 30%, var(--s) 0 2.5px, transparent 3px),
+    linear-gradient(transparent 0 72%, var(--n) 72%),
+    var(--b);
+  box-shadow: inset 0 0 0 1.5px rgba(43, 33, 23, 0.45);
+  image-rendering: pixelated;
+}
+.wardrobe h2 {
+  margin: 0 0 4px;
+}
+.coat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+.coat-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 92px;
+  padding: 9px 6px 8px;
+  border-radius: var(--cut);
+  border: 2px solid rgba(43, 33, 23, 0.2);
+  background: rgba(255, 255, 255, 0.35);
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  transition: transform 70ms;
+}
+.coat-tile .coat-sw {
+  width: 44px;
+  height: 30px;
+}
+.coat-tile b {
+  font-size: 15px;
+}
+.coat-tile small {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--ink-soft);
+}
+.coat-tile:active:not(:disabled) {
+  transform: translateY(2px);
+}
+.coat-tile.on {
+  border-color: var(--lantern-edge);
+  background: var(--lantern);
+}
+.coat-tile:disabled {
+  opacity: 0.6;
+}
+.coat-tile:disabled .coat-sw {
+  filter: grayscale(0.85) brightness(0.8);
+}
+@media (min-width: 560px) {
+  .coat-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* ---------- the looks row: four scene chips + Bessie's coat chip, one row ---------- */
+.look-row {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 1fr);
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.look-row .scene-pick {
+  margin: 0;
+}
+/* same chip as the scenes, with a hide swatch, and a little divider so it reads as its own thing */
+.coat-chip {
+  border-style: dashed;
+}
+.coat-chip .coat-sw {
+  width: 26px;
+  height: 16px;
+}
+@media (orientation: portrait) and (max-height: 760px) {
+  .look-row {
+    margin-bottom: 4px;
+  }
+  .coat-chip .coat-sw {
+    height: 12px;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .coat-chip .coat-sw {
+    width: 14px;
+    height: 12px;
+  }
+}
+
+/* ---------- short desktop / laptop windows (or a zoomed-in browser): the notice must fit ---------- */
+@media (orientation: landscape) and (min-width: 640px) and (max-height: 720px) and (min-height: 521px) {
+  .menu {
+    gap: 8px;
+    padding-top: calc(12px + var(--safe-top));
+    padding-bottom: calc(12px + var(--safe-bottom));
+  }
+  .logo {
+    font-size: clamp(36px, 10.5vh, 72px);
+  }
+  .night {
+    margin-top: 8px;
+    font-size: 14px;
+  }
+  .menu-panel {
+    padding: 16px 16px 8px;
+  }
+  .mission {
+    font-size: 17px;
+  }
+  .menu-panel .plans {
+    margin-top: 3px;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .menu-panel .twist {
+    margin-top: 6px;
+    padding: 5px 8px;
+    font-size: 13.5px;
+  }
+  .stage-row {
+    margin: 10px 0 8px;
+  }
+  .stage-tile {
+    min-height: 0;
+    padding: 6px 8px 6px;
+  }
+  .stage-n {
+    font-size: 17px;
+  }
+  .stage-name {
+    font-size: 13px;
+  }
+  .scene-chip {
+    padding: 3px 2px 2px;
+    font-size: 11.5px;
+  }
+  .sc-sw,
+  .coat-chip .coat-sw {
+    height: 12px;
+  }
+  .menu-panel .btn.primary.big {
+    min-height: 48px;
+  }
+  .menu-panel #build {
+    min-height: 38px;
+    margin-top: 4px;
+    font-size: 14px;
+  }
+  .menu-panel .fine {
+    margin-top: 4px;
+    font-size: 12.5px;
+  }
+}
+
+/* ---------- the clover shop (Styles tab of Bessie's wardrobe) ---------- */
+.clover-ico,
+.style-ico {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  vertical-align: -0.14em;
+}
+.wardrobe-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.clover-bal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 7px;
+  border-radius: 999px;
+  background: #e3f0d2;
+  box-shadow: inset 0 0 0 2px #8cbf6c;
+  color: #2f5a22;
+  font-weight: 800;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.clover-bal .clover-ico {
+  font-size: 18px;
+}
+.ward-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 10px 0 6px;
+  padding: 3px;
+  border-radius: var(--cut);
+  background: rgba(43, 33, 23, 0.1);
+}
+.ward-tabs button {
+  position: relative;
+  padding: 7px 0;
+  border: 0;
+  border-radius: calc(var(--cut) - 2px);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-weight: 800;
+}
+.ward-tabs button[aria-selected='true'] {
+  background: var(--lantern);
+  color: var(--ink);
+  box-shadow: 0 2px 0 var(--lantern-edge);
+}
+.chip-dot {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #5bb04a;
+  box-shadow: 0 0 0 2px #fbf6ea;
+}
+.ward-tabs .chip-dot {
+  top: 6px;
+  right: 10px;
+}
+.style-tile .style-ico {
+  width: 34px;
+  height: 34px;
+}
+.style-none {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px dashed rgba(43, 33, 23, 0.35);
+}
+.style-tile small .clover-ico {
+  font-size: 14px;
+}
+.style-tile small {
+  font-weight: 700;
+}
+.style-tile.buyable {
+  border-color: #8cbf6c;
+}
+.style-tile.sure {
+  border-color: #5bb04a;
+  background: #e3f0d2;
+}
+.style-tile.sure em {
+  font-style: normal;
+  color: #2f5a22;
+}
+.clover-gain {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 4px auto 0;
+  color: #2f5a22;
+  font-size: 15px;
+}
+.clover-gain:empty {
+  display: none;
+}
+.clover-gain .clover-ico {
+  font-size: 18px;
+}
+.coat-chip {
+  position: relative;
+}
+/* the little pixel icons carry their own colours: no inherited ink outline from the global svg rule */
+.bell-ico,
+.clover-ico,
+.style-ico {
+  stroke: none;
+  stroke-width: 0.6;
+  fill: none;
+}
+
+/* ---------- shop: live try-on preview + catalogue ---------- */
+.try-on {
+  position: sticky;
+  top: -14px; /* stays in view while the catalogue scrolls on small screens */
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  margin: 8px -6px 0;
+  padding: 0 6px 8px;
+  background: var(--kraft, #e9d9b8);
+}
+.try-on-stage {
+  height: 190px;
+  border-radius: var(--cut);
+  overflow: hidden;
+  /* a sunny shop window behind her */
+  background:
+    radial-gradient(ellipse at 50% 120%, rgba(91, 176, 74, 0.55), transparent 60%),
+    radial-gradient(circle at 30% 20%, #fff7df, transparent 60%),
+    linear-gradient(#bfe3f7, #e9f5fb 70%);
+  box-shadow: inset 0 0 0 2px rgba(43, 33, 23, 0.18), inset 0 -6px 12px rgba(0, 0, 0, 0.08);
+  touch-action: pan-y;
+  cursor: grab;
+}
+.try-on-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.try-on-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  line-height: 1.25;
+}
+.try-on-info b {
+  font-size: 17px;
+}
+.try-on-info span {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.wear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  font-size: 16px;
+}
+.wear-btn:disabled {
+  opacity: 0.75;
+  background: rgba(255, 255, 255, 0.35);
+  color: var(--ink-soft);
+  box-shadow: inset 0 0 0 2px rgba(43, 33, 23, 0.18);
+}
+.buy-btn {
+  background: #5bb04a;
+  color: #fff;
+  box-shadow: 0 4px 0 #2f6a27;
+}
+.buy-btn .clover-ico {
+  font-size: 18px;
+  filter: drop-shadow(0 0 1px #fff);
+}
+/* catalogue: compact tiles, three across */
+.wardrobe .coat-grid {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 8px 0 6px;
+}
+.wardrobe .coat-tile {
+  position: relative;
+  min-height: 78px;
+  padding: 7px 4px 6px;
+  gap: 2px;
+}
+.wardrobe .coat-tile b {
+  font-size: 13px;
+  line-height: 1.15;
+}
+.wardrobe .coat-tile small {
+  font-size: 12px;
+}
+.wardrobe .style-tile .style-ico {
+  width: 28px;
+  height: 28px;
+}
+.wardrobe .coat-tile .coat-sw {
+  width: 36px;
+  height: 24px;
+}
+.wardrobe .style-none {
+  width: 24px;
+  height: 24px;
+}
+/* the item in the preview */
+.wardrobe .coat-tile.on {
+  border-color: var(--lantern-edge);
+  background: var(--lantern);
+}
+.coat-tile.locked {
+  opacity: 0.62;
+}
+.coat-tile.locked .coat-sw,
+.coat-tile.locked .style-ico {
+  filter: grayscale(0.6);
+}
+.coat-tile.locked.on {
+  opacity: 1;
+}
+.worn {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #5bb04a;
+  color: #fff;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 16px;
+  text-align: center;
+}
+.coat-chip .clover-ico {
+  font-size: 18px;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .try-on-stage {
+    height: 140px;
+  }
+}
+@media (min-width: 560px) {
+  .try-on-stage {
+    height: 220px;
+  }
+}
+/* four across fits every phone and keeps the whole catalogue to two rows */
+.wardrobe .coat-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+.wardrobe .coat-tile small {
+  font-size: 11.5px;
+}
+@media (max-height: 760px) {
+  .try-on-stage {
+    height: 165px;
+  }
+}
+
+/* ---------- shop on big screens: one wide, centred card; preview on the left, catalogue on the right ---------- */
+@media (min-width: 760px) and (orientation: landscape) {
+  .card.wide {
+    width: min(94vw, 920px);
+    padding: 24px 28px 20px;
+  }
+  .card.wide .ward-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+    margin-top: 10px;
+  }
+  .card.wide .try-on {
+    position: static;
+    margin: 0;
+    padding: 0;
+    background: none;
+    gap: 10px;
+  }
+  .card.wide .try-on-stage {
+    height: clamp(170px, 56vh, 440px);
+  }
+  .card.wide .try-on-info b {
+    font-size: 20px;
+  }
+  .card.wide .try-on-info span {
+    font-size: 14px;
+  }
+  .card.wide .ward-tabs {
+    margin-top: 0;
+  }
+  .card.wide .coat-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .card.wide .coat-tile {
+    min-height: 92px;
+  }
+  .card.wide .coat-tile b {
+    font-size: 14px;
+  }
+  .card.wide .style-tile .style-ico {
+    width: 34px;
+    height: 34px;
+  }
+  .card.wide .coat-tile .coat-sw {
+    width: 42px;
+    height: 28px;
+  }
+  .card.wide .wardrobe-head h2 {
+    font-size: 30px;
+  }
+}
+/* short wide screens (landscape phones): smaller tiles so the catalogue fits beside the preview */
+@media (min-width: 760px) and (orientation: landscape) and (max-height: 520px) {
+  .card.wide {
+    padding: 14px 18px 12px;
+  }
+  .card.wide .coat-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+  }
+  .card.wide .coat-tile {
+    min-height: 0;
+    padding: 4px 3px;
+  }
+  .card.wide .coat-tile small,
+  .card.wide .fine {
+    display: none;
+  }
+  .card.wide .wear-btn {
+    min-height: 40px;
+  }
+}
+@media (min-width: 760px) and (orientation: landscape) and (max-height: 520px) {
+  .card.wide .try-on-stage {
+    height: calc(100vh - 230px);
+  }
+  .card.wide .try-on-info span {
+    display: none;
+  }
+  .card.wide .wardrobe-head h2 {
+    font-size: 22px;
+  }
+  .card.wide .ward-body {
+    margin-top: 4px;
+    gap: 16px;
+  }
+}
+
+/* =====================================================================================================
+   Home menu: title centred on top, the farm framed in the middle (layoutHome + world.frameBetween keep the
+   same small gap above and below it), the menu centred under it. Portrait: Shop | Start | Scene in one row.
+   Landscape: Shop and Scene in the bottom-left corner, Farms in the bottom-right.
+   ===================================================================================================== */
+.menu.home {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+}
+.home-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* darkest right behind the title and the menu (their centres are --ty / --by), so text always reads */
+  background:
+    radial-gradient(ellipse 70% 13% at 50% var(--ty, 8%), rgba(8, 14, 28, 0.72), transparent 100%),
+    radial-gradient(ellipse 80% 20% at 50% var(--by, 88%), rgba(8, 14, 28, 0.78), transparent 100%),
+    linear-gradient(rgba(8, 14, 28, 0.6), transparent 20%, transparent 74%, rgba(8, 14, 28, 0.6));
+}
+.home-top,
+.home-bottom {
+  position: absolute;
+  left: 50%;
+  translate: -50% var(--dy, 0px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.home-top {
+  top: calc(10px + var(--safe-top));
+  gap: 6px;
+  pointer-events: none;
+  width: 100%;
+}
+.menu.home .logo {
+  flex-direction: row;
+  justify-content: center;
+  gap: 0.28em;
+  /* never under the mute button in the top-right corner (the logo is about 9.4em wide) */
+  font-size: clamp(26px, min(5.4vw, 9.5vh, calc((100vw - 132px) / 9.4)), 86px);
+  line-height: 1;
+  transform: rotate(-2deg);
+  transform-origin: center;
+  text-shadow:
+    -2px -2px 0 #2a120e,
+    2px -2px 0 #2a120e,
+    -2px 2px 0 #2a120e,
+    2px 2px 0 #2a120e,
+    0 3px 0 var(--barn),
+    0 5px 0 var(--barn),
+    0 7px 0 var(--barn-deep),
+    0 14px 26px rgba(0, 0, 0, 0.7);
+  animation-name: home-sign-in;
+}
+.menu.home .logo span:last-child {
+  margin-left: 0;
+}
+@keyframes home-sign-in {
+  from {
+    opacity: 0;
+    transform: translateY(-30px) rotate(-8deg);
+  }
+}
+.home-night {
+  padding: 3px 13px 4px;
+  border-radius: 999px;
+  background: rgba(8, 14, 28, 0.8);
+  box-shadow: 0 0 0 1px rgba(242, 201, 76, 0.35);
+  color: var(--hay);
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+.home-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 6px;
+  max-width: min(92vw, 640px);
+}
+.home-status span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px 3px;
+  border-radius: 999px;
+  background: rgba(8, 14, 28, 0.66);
+  color: #f2ead6;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.home-status .at-risk {
+  color: #ffb08a;
+}
+.home-status .bells {
+  color: #f2c230;
+}
+.home-bottom {
+  bottom: calc(14px + var(--safe-bottom));
+  width: min(760px, calc(100vw - 230px));
+  gap: 8px;
+  animation: home-up 420ms 200ms cubic-bezier(0.2, 1, 0.4, 1) both;
+}
+@keyframes home-up {
+  from {
+    opacity: 0;
+  }
+}
+.home-mission {
+  color: #fbf6ea;
+  font-weight: 700;
+  font-size: clamp(15px, 2.3vh, 20px);
+  line-height: 1.3;
+  text-wrap: balance;
+  text-shadow:
+    0 0 2px #000,
+    0 2px 8px rgba(0, 0, 0, 0.95);
+}
+.home-mission b {
+  color: var(--hay);
+}
+.home-note {
+  margin-top: -3px;
+  color: #e9e1cc;
+  font-size: 13.5px;
+  line-height: 1.35;
+  text-wrap: balance;
+  text-shadow: 0 1px 5px #000;
+}
+.home-note b {
+  color: #ffd98a;
+}
+.home-stages {
+  list-style: none;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0;
+}
+.home-stage {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px 7px;
+  border-radius: 999px;
+  background: rgba(251, 246, 234, 0.94);
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 14px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
+}
+.home-stage.up-next {
+  background: var(--lantern);
+  box-shadow: 0 3px 0 var(--lantern-edge);
+}
+.hs-n {
+  font-family: var(--display);
+  font-weight: 400;
+  color: var(--barn);
+}
+.hs-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #b3a382;
+  letter-spacing: 1px;
+  font-size: 13px;
+}
+.home-stage.done .hs-stars {
+  color: #b8860b;
+}
+.hs-bell {
+  display: inline-flex;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.hs-bell:not(.got) .bell-ico {
+  animation: bell-swing 2.4s ease-in-out infinite;
+}
+.hs-bell.got {
+  filter: drop-shadow(0 0 3px rgba(255, 211, 107, 0.9));
+}
+.hs-big {
+  font-style: normal;
+  font-size: 10.5px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--barn);
+  color: #fff;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+.home-go {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.home-go #go {
+  width: min(440px, 100%);
+  min-height: 60px;
+  font-size: 22px;
+}
+.home-go .home-icon {
+  display: none; /* landscape: they live in the corners */
+}
+.home-icon {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 76px;
+  height: 66px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(251, 246, 234, 0.94);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  font-size: 12.5px;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  transition: transform 70ms;
+}
+.home-icon:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+.home-icon .clover-ico,
+.home-icon .mk-ico {
+  width: 24px;
+  height: 24px;
+  stroke: none;
+}
+.home-icon .sc-sw {
+  width: 28px;
+  height: 18px;
+}
+.home-icon .chip-dot {
+  top: 5px;
+  right: 7px;
+}
+.mk-ico {
+  stroke: none;
+  fill: none;
+}
+.home-corner {
+  position: absolute;
+  bottom: calc(14px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: home-up 420ms 260ms cubic-bezier(0.2, 1, 0.4, 1) both;
+}
+.home-corner.left {
+  left: max(16px, 2vw);
+}
+.home-corner.right {
+  right: max(16px, 2vw);
+}
+.home-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 16px;
+}
+.home-link {
+  border: 0;
+  background: none;
+  color: #fbf6ea;
+  font: inherit;
+  font-weight: 700;
+  font-size: 13.5px;
+  text-decoration: underline;
+  text-decoration-color: rgba(251, 246, 234, 0.5);
+  text-underline-offset: 3px;
+  text-shadow: 0 1px 4px #000;
+  cursor: pointer;
+}
+.home-farms-link {
+  display: none; /* landscape uses the Farms corner button */
+}
+.home-off {
+  color: #d9d0bb;
+  font-size: 12px;
+  text-shadow: 0 1px 4px #000;
+}
+.scene-card .scene-pick {
+  margin: 14px 0 12px;
+}
+.farms-card .pf-list {
+  margin: 10px 0 12px;
+  text-align: left;
+}
+.farms-card #build {
+  margin-top: 6px;
+}
+
+/* ---- portrait (phones and tablets): Shop | Start | Scene in one row; Farms is a link under it ---- */
+@media (orientation: portrait) {
+  .menu.home .logo {
+    font-size: clamp(26px, min(11vw, 6.5vh, calc((100vw - 132px) / 9.4)), 72px);
+  }
+  .home-bottom {
+    width: min(600px, calc(100vw - 24px));
+  }
+  .home-mission {
+    font-size: 15.5px;
+  }
+  .home-note {
+    font-size: 13px;
+  }
+  .home-stages {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .home-stage {
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    padding: 6px 4px 7px;
+    border-radius: 12px;
+    font-size: 12.5px;
+    line-height: 1.2;
+    text-align: center;
+  }
+  .home-go {
+    display: grid;
+    grid-template-columns: 66px 1fr 66px;
+    gap: 8px;
+  }
+  .home-go .home-icon {
+    display: flex;
+    width: 66px;
+    height: 60px;
+    font-size: 12px;
+  }
+  .home-go #go {
+    width: 100%;
+    font-size: 20px;
+  }
+  .home-corner {
+    display: none;
+  }
+  .home-farms-link {
+    display: inline;
+  }
+}
+/* very small phones: drop the side note (the twist rule shows again as the stage hint) */
+@media (orientation: portrait) and (max-height: 700px) {
+  .home-note {
+    display: none;
+  }
+  .home-go #go {
+    min-height: 54px;
+  }
+  .home-go .home-icon {
+    height: 54px;
+  }
+}
+/* ---- short landscape (phones on their side): everything smaller ---- */
+@media (orientation: landscape) and (max-height: 520px) {
+  .home-top {
+    top: calc(6px + var(--safe-top));
+    gap: 3px;
+  }
+  .menu.home .logo {
+    font-size: clamp(24px, 8vh, 34px);
+  }
+  .home-night {
+    font-size: 11.5px;
+    padding: 1px 9px 2px;
+  }
+  .home-status {
+    display: none;
+  }
+  .home-bottom {
+    bottom: calc(8px + var(--safe-bottom));
+    gap: 5px;
+    width: min(620px, calc(100vw - 180px));
+  }
+  .home-mission {
+    font-size: 13px;
+  }
+  .home-note,
+  .home-links {
+    display: none;
+  }
+  .home-stage {
+    padding: 3px 10px 4px;
+    font-size: 12px;
+  }
+  .home-go #go {
+    min-height: 44px;
+    font-size: 18px;
+    width: min(360px, 100%);
+  }
+  .home-corner {
+    bottom: calc(8px + var(--safe-bottom));
+    gap: 6px;
+  }
+  .home-icon {
+    width: 60px;
+    height: 48px;
+    font-size: 11px;
+  }
+  .home-icon .clover-ico,
+  .home-icon .mk-ico {
+    width: 19px;
+    height: 19px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-bottom,
+  .home-corner,
+  .hs-bell .bell-ico {
+    animation: none;
+  }
+}
+
+/* The lines above the menu sit on their own dark plate (like the date pill), so scenery never shows
+   through behind the words: craters, crystals, the lander, seaweed, whatever tonight's place puts there. */
+.home-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 8px 20px 9px;
+  border-radius: 14px;
+  background: rgba(8, 14, 28, 0.78);
+  box-shadow:
+    0 0 0 1px rgba(242, 201, 76, 0.22),
+    0 6px 18px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.home-caption .home-note {
+  margin-top: 0;
+}
+@media (orientation: portrait) {
+  .home-caption {
+    width: 100%;
+    padding: 8px 14px 9px;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .home-caption {
+    padding: 4px 14px 5px;
+    border-radius: 10px;
+  }
+}

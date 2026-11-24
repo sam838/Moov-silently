@@ -149,8 +149,10 @@ export function caughtAt(L: Level, cows: RC[], t: number, blockers: readonly RC[
       const g = L.guards[gi];
       if (!g) continue;
       if (same(guardAt(g, t).pos, p)) return { by: 'bump', guard: gi, cow: i };
-      if (lit[gi]?.has(key(p)) && tileAt(L, p[0], p[1]) !== 'T') {
-        return { by: g.kind, guard: gi, cow: i };
+      // Only real tall grass (T) hides you. Cardboard grass (K) looks like it, and doesn't.
+      const ch = tileAt(L, p[0], p[1]);
+      if (lit[gi]?.has(key(p)) && ch !== 'T') {
+        return ch === 'K' ? { by: g.kind, guard: gi, cow: i, fake: true } : { by: g.kind, guard: gi, cow: i };
       }
     }
   }
@@ -205,7 +207,7 @@ export function step(L: Level, s: State, action: Dir): StepResult {
     const d = DIRS[DROPS[action]];
     const at: RC = [b[0] + d[0], b[1] + d[1]];
     const ch = tileAt(L, at[0], at[1]);
-    if (stock <= 0 || (ch !== '.' && ch !== 'T')) return { invalid: true };
+    if (stock <= 0 || (ch !== '.' && ch !== 'T' && ch !== 'K')) return { invalid: true };
     if (has(L.sleepers, at) || has(crows, at) || has(line, at) || has(bales, at) || goatAt(at)) return { invalid: true };
     if (patrolOf(L).has(key(at))) return { invalid: true };
     stock--;
@@ -223,7 +225,7 @@ export function step(L: Level, s: State, action: Dir): StepResult {
       const beyond: RC = [nb[0] + d[0], nb[1] + d[1]];
       const ch = tileAt(L, beyond[0], beyond[1]);
       const free =
-        (ch === '.' || ch === 'T' || ch === 'S') &&
+        (ch === '.' || ch === 'T' || ch === 'K' || ch === 'S') &&
         !has(L.sleepers, beyond) &&
         !has(crows, beyond) &&
         !has(line, beyond) &&
@@ -314,19 +316,24 @@ export function step(L: Level, s: State, action: Dir): StepResult {
   };
 }
 
-export type ReplayResult = { won: boolean; moves: number };
+/** Golden cowbell: Bessie is standing on it. It only counts if she then escapes (see replay). */
+export const onBell = (L: Level, b: RC): boolean => !!L.bell && same(L.bell, b);
 
-/** Server-side: replay a move list and return the verified result. */
+export type ReplayResult = { won: boolean; moves: number; bell: boolean };
+
+/** Server-side: replay a move list and return the verified result (and whether Bessie took the golden bell). */
 export function replay(L: Level, moves: readonly Dir[]): ReplayResult {
   let s = initState(L);
+  let bell = false;
   for (const m of moves) {
-    if (!ALL_ACTIONS.includes(m)) return { won: false, moves: 0 };
+    if (!ALL_ACTIONS.includes(m)) return { won: false, moves: 0, bell: false };
     const r = step(L, s, m);
-    if (r.invalid || r.caught) return { won: false, moves: 0 };
+    if (r.invalid || r.caught) return { won: false, moves: 0, bell: false };
     s = r.state;
-    if (r.won) return { won: true, moves: s.t };
+    if (onBell(L, s.b)) bell = true;
+    if (r.won) return { won: true, moves: s.t, bell };
   }
-  return { won: false, moves: 0 };
+  return { won: false, moves: 0, bell: false };
 }
 
 /** 3 stars at or under par, 2 stars up to par + 4, otherwise 1. */

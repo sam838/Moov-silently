@@ -11,7 +11,7 @@ let failed = false;
 const ids = new Set<string>();
 let total = 0;
 
-for (const file of ['pool.json', 'generated.json']) {
+for (const file of ['pool.json', 'generated.json', 'cardboard.json']) {
   const poolPath = fileURLToPath(
     new URL(`../src/shared/levels/${file}`, import.meta.url)
   );
