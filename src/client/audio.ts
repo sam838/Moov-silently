@@ -203,6 +203,45 @@ export const sfx = {
   tap(): void {
     tone(880, 0.05, { type: 'sine', vol: 0.05 });
   },
+  /** The getaway truck: two honks of an old horn. */
+  honk(): void {
+    for (const d of [0, 0.22]) {
+      tone(392, 0.16, { type: 'square', vol: 0.07, delay: d });
+      tone(494, 0.16, { type: 'square', vol: 0.05, delay: d });
+    }
+  },
+  /** A steam whistle: two breathy chords. */
+  whistle(): void {
+    const toots: ReadonlyArray<{ d: number; len: number }> = [
+      { d: 0, len: 0.35 },
+      { d: 0.45, len: 0.6 },
+    ];
+    for (const { d, len } of toots) {
+      tone(587, len, { type: 'triangle', vol: 0.07, delay: d, attack: 0.04 });
+      tone(740, len, { type: 'triangle', vol: 0.05, delay: d, attack: 0.04 });
+      noise(len, { vol: 0.05, freq: 2400, q: 1.5, delay: d });
+    }
+  },
+  /** The saucer: a wobbly rising whoop. */
+  warp(): void {
+    tone(220, 1.1, { type: 'sine', vol: 0.09, slideTo: 1320 });
+    tone(330, 1.1, { type: 'triangle', vol: 0.04, slideTo: 1760, delay: 0.05 });
+  },
+  /** Beamed up: a quick shimmer. */
+  beam(): void {
+    tone(880, 0.35, { type: 'sine', vol: 0.05, slideTo: 1760 });
+  },
+  /** A ship's horn: one long low note. */
+  shipHorn(): void {
+    tone(110, 1.0, { type: 'sawtooth', vol: 0.06, attack: 0.08 });
+    tone(165, 1.0, { type: 'square', vol: 0.025, attack: 0.08 });
+  },
+  /** An old engine coughing to life and pulling away. */
+  engine(): void {
+    noise(0.25, { vol: 0.16, freq: 180, q: 0.8 });
+    tone(70, 1.4, { type: 'sawtooth', vol: 0.07, slideTo: 140, delay: 0.05 });
+    tone(105, 1.4, { type: 'square', vol: 0.025, slideTo: 210, delay: 0.05 });
+  },
   /** The golden cowbell: a big bright clang (two inharmonic partials, like a real bell) and a shimmer. */
   bell(): void {
     tone(1318, 0.9, { type: 'sine', vol: 0.13 });

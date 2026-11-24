@@ -105,6 +105,16 @@ const MODEL_NAMES = [
   'doghouse',
   'flowerbed',
   'sunflowers',
+  'saloon',
+  'generalstore',
+  'watertower',
+  'railtrack',
+  'telegraph',
+  'hitchpost',
+  'wagontrail',
+  'joshuatree',
+  'truck',
+  'train',
 ] as const;
 export type ModelName = (typeof MODEL_NAMES)[number];
 const TURNED: ReadonlySet<ModelName> = new Set<ModelName>(['cow', 'farmer', 'dog', 'goat', 'scarecrow']);

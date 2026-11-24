@@ -1,0 +1,139 @@
+{
+ "meta": {
+  "format_version": "4.10",
+  "model_format": "free",
+  "box_uv": false
+ },
+ "name": "wagontrail",
+ "model_identifier": "wagontrail",
+ "visible_box": [
+  1,
+  1,
+  0
+ ],
+ "variable_placeholders": "",
+ "variable_placeholder_buttons": [],
+ "timeline_setups": [],
+ "unhandled_root_fields": {},
+ "resolution": {
+  "width": 64,
+  "height": 64
+ },
+ "elements": [
+  {
+   "name": "trail",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -8,
+    0,
+    -8
+   ],
+   "to": [
+    8,
+    0.4,
+    8
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0,
+    0.2,
+    0
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      0,
+      32,
+      32,
+      33
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      32,
+      32,
+      64,
+      33
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      0,
+      33,
+      32,
+      34
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      32,
+      33,
+      64,
+      34
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      0,
+      0,
+      32,
+      32
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      32,
+      0,
+      64,
+      32
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "62942870-299c-4a22-bf8d-009896ac2645"
+  }
+ ],
+ "outliner": [
+  "62942870-299c-4a22-bf8d-009896ac2645"
+ ],
+ "textures": [
+  {
+   "path": "",
+   "name": "wagontrail.png",
+   "folder": "",
+   "namespace": "",
+   "id": "0",
+   "width": 64,
+   "height": 64,
+   "uv_width": 64,
+   "uv_height": 64,
+   "particle": false,
+   "use_as_default": false,
+   "layers_enabled": false,
+   "sync_to_project": "",
+   "render_mode": "default",
+   "render_sides": "auto",
+   "frame_time": 1,
+   "frame_order_type": "loop",
+   "frame_order": "",
+   "frame_interpolate": false,
+   "visible": true,
+   "internal": true,
+   "saved": false,
+   "uuid": "ff08c8ee-4120-4e2c-b618-6d0ccd48286e",
+   "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACzUlEQVR42u1Z200EMQx0SXxRAuKbD4q4EhCVUAUdgnallXLGMx4ngR88UnR7d8lu4ufYax+35y80bk8P5xh/+3x/vfs8xtvL493nuJ6ti8bx/ziXzVfvOQ6/R1MF4Bf679EBjjnX+khgiiCOoT57ZhiTUGQBleHXRpYyCgZdZxagCiV6rjHtzgggcgNmLcrhlP+ZMMbvx/U419hBkAD8TdAGkQsd1xUzRs9CsadyPxv9VTFjJnW/0Uv7kR9nh4zmM6Fn85GFWLT5K/h4C4g2GW3qOjBarwhE9fno+ZWgaZUgVvH9LIZEwsuCoHedSvpDSrIsjx/Da0zV3moWmT2gmmZPAYyHRwKYfWBFADtzO7pnRLDKRAixM+YCGaOral2dk7lZSQDowBEdva4zC5jV+i4hnQLw/j8uXCVCai2haHKXAH9YADPP6uYjHnC5wG8Eu6j+UBQkMcGIB1Q4dpZKFSob+XCW45m1RKTPGK31QbBafMwQIZRuUUSvxhdaDvsDruTxzIIQg2S1wg5XKTNBxYeRhjMqXQmqjK/MEqEyFa4WNKyhoqTT3URoqhZA5Sxym0pDJavudrhBNt9QehhNOCuZq0SK3SdjbmwOEhgL9LajmIlSVRZEGQGLDoIsIkqZaoY4iyGWZ1cquVGA4+ZVK4r6E8xa1Yat/25IciiNVVjdajmstOLV1hniEcYWRmlQjeYzAvDBFW2cuUK1bWZVDSJTZp1lxcRVE1Y1z6whrQVYHIg2jg6gBEFGg7M5SjCW0yBrie3qCSqbr74riKyCWQpsiEQ3XyEyWT8gS13otdhsJlligio5YVR4N9WNUisTGiJL00QIvcHNgmilcTETEKvuutwTZB2ZkQgpNb4/WCXXs99ZxoKvxvzvq6arMMHV4memWWrVggSlvKpm/mpkFmeNRqPRaDQajUaj0Wg0Go1Go9FoNBqNRqPR+Af4BnsJQ3r5+I5ZAAAAAElFTkSuQmCC"
+  }
+ ]
+}

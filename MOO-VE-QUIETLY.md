@@ -173,6 +173,17 @@ Each night happens at one place, the same for everyone (`placeForDay` in `daily.
 
 **Scene picker (menu):** players can switch the look to any place (Farm / Desert / Ocean / Moon); tonight's place is the default and is tagged "tonight". Saved per device (`mq:scene`); picking tonight's place again follows the schedule. Looks only: same stages, par and leaderboard for everyone. Player farms can use any place (the editor's place button cycles them). Preview offline with `?place=moon` / `?place=sea` (the ocean) / `?place=desert`. Looks per place: `src/client/scene/places.ts`; models: `tools/art/{map,desert,moon,sea}.mjs` (`node tools/art/models.mjs . name,name` builds only the named models).
 
+### The getaway (Nov 24)
+- Every escape ends in a getaway vehicle waiting just outside the gate, our own models; looks only. The herd boards it on a win, the camera glides over to it, and it leaves before the win card:
+  - Farm: an old blue pickup (`truck`). Bessie drives, friends ride in the back; a honk, the engine, a dust trail.
+  - Desert: a steam train (`train`) on the railroad behind the ranch; the herd climbs into the cattle car; a whistle, steam puffs.
+  - Moon: a flying saucer (`ufo`, scaled up) hovers by the gate; a tractor beam lifts each cow up into it; it wobbles and zips up and away.
+  - Ocean: a sailboat (`sailboat`) moored past the gate; the herd hops on the after deck; a ship's horn, a wake.
+- Code: `makeRide` / `getaway` / `animateRide` in `client/play.ts`; `world.showcase()` moves the camera.
+
+### The desert's surroundings (Nov 24)
+- The default desert is a frontier ranch town (`layoutDesert` in `scene/world.ts`, `?desert=v1` for the old scatter): ranch house with windpump, wagon and hay yard on the left road; a saloon (painted SALOON sign), general store and water tower on the right road; the railroad and telegraph poles behind; wagon-rut roads; Joshua trees and saguaros; mesas far off. Models in `tools/art/western.mjs`.
+
 ### The farm's surroundings (Nov 24)
 - The land outside the fence is laid out like a real little farm, not scattered props (`layoutFarm` in `scene/world.ts`; `?scenery=v1` shows the old scatter): on the left the barn stands square at the head of the crop field (doors facing the farm, silo beside it), wheat/carrot/cabbage/corn plots with a scarecrow, stone wall and hedge; dirt roads round the field; on the right the tool shed at the end of the back road, the farmer's house right on the roadside (lit windows, dog house and shipping bin by the porch), his flower garden (tulips, sunflowers) on the road and the pond under it; pine woods in clumps at the edges.
 - All Blockbench models of our own (`tools/art/farm2.mjs`, `props.mjs`). Other places still use the scattered scenery.

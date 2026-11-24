@@ -244,4 +244,55 @@ const driftlog = {
   ],
 };
 
-export const propModels = [tractor, pumpkin, woodpile, well, skull, barrel, wagon, tumbleweed, dish, crate, mast, probe, seastack, lifering, driftlog];
+// ---------------- the getaway truck ----------------
+// An old open-cab farm pickup, waiting on the road outside the gate. Bessie drives, the herd rides in the
+// back. Front faces +Z; each wheel is its own group (pivot on the axle) so the game can spin them;
+// the headlights are in "glow" (drawn self-lit).
+const TK = H({
+  paint: '#3f7a8a', paintLit: '#5a9aaa', paintDark: '#2a5562', rust: '#a8603a', chrome: '#c9cfd4', chromeDark: '#8a9198',
+  tyre: '#262326', tyreLit: '#3d393c', hub: '#c9cfd4', wood: '#9c6a42', woodDark: '#74492a', woodLit: '#b8845a',
+  seat: '#6a3a2a', seatLit: '#8a4f38', glass: '#a9d4e8', glassLit: '#e3f6fd', lamp: '#ffe9a8', dark: '#2b2523',
+});
+const paintBody = (p) => { p.fill(TK.paint); p.bevel(TK.paintLit, TK.paintDark); p.noise([TK.rust], 0.025); };
+const truckWheel = (name, x, z) =>
+  g(name, [x + 1, 3, z], [
+    c(`${name}_tyre`, [x, 0, z - 3], [2, 6, 6], (p) => {
+      p.fill(TK.tyre);
+      if (p.f === 'east' || p.f === 'west') { p.rect(2, 2, p.w - 4, p.h - 4, TK.hub); p.set(Math.floor(p.w / 2), Math.floor(p.h / 2), TK.chromeDark); }
+      else for (let y = 0; y < p.h; y += 2) p.row(y, TK.tyreLit, 0.7);
+    }),
+  ]);
+const truck = {
+  name: 'truck', seed: 640,
+  root: [
+    truckWheel('wheel_fl', -9.5, 11), truckWheel('wheel_fr', 7.5, 11),
+    truckWheel('wheel_rl', -9.5, -10), truckWheel('wheel_rr', 7.5, -10),
+    c('chassis', [-7.5, 2.5, -16], [15, 2.5, 32], (p) => p.fill(TK.dark)),
+    // the bed: plank floor, slatted wooden sides, a tailgate
+    c('bed_floor', [-8.5, 5, -16], [17, 1, 15], (p) => p.grain(TK.wood, TK.woodDark, TK.woodLit)),
+    c('bed_l', [-8.5, 6, -16], [1, 4, 15], (p) => { p.fill(TK.wood); for (let y = 1; y < p.h; y += 2) p.row(y, TK.woodDark); }),
+    c('bed_r', [7.5, 6, -16], [1, 4, 15], (p) => { p.fill(TK.wood); for (let y = 1; y < p.h; y += 2) p.row(y, TK.woodDark); }),
+    c('tailgate', [-8.5, 6, -16.5], [17, 4, 1], (p) => { p.fill(TK.wood); for (let y = 1; y < p.h; y += 2) p.row(y, TK.woodDark); }),
+    // the open cab: low doors, a bench seat, a windshield, a steering wheel
+    c('cab_floor', [-8, 5, -1], [16, 1, 9], paintBody),
+    c('door_l', [-8.5, 6, -1], [1, 5, 8], paintBody),
+    c('door_r', [7.5, 6, -1], [1, 5, 8], paintBody),
+    c('seat', [-7, 6, -1], [14, 2, 4], (p) => { p.fill(TK.seat); p.top(1, TK.seatLit); }),
+    c('seat_back', [-7, 8, -1.5], [14, 5, 1.5], (p) => { p.fill(TK.seat); p.top(1, TK.seatLit); }),
+    c('dash', [-7.5, 6, 6], [15, 5, 2], paintBody),
+    c('windshield', [-7, 11, 7], [14, 5, 0.5], (p) => { p.fill(TK.glass); p.set(1, 1, TK.glassLit); p.set(2, 1, TK.glassLit); p.row(0, TK.chrome); }, { rot: [-15, 0, 0], origin: [0, 11, 7.25] }),
+    c('steer', [-5.5, 10, 4.5], [3, 3, 0.5], (p) => { p.fill(TK.dark); p.set(1, 1, TK.chrome); }, { rot: [-35, 0, 0], origin: [-4, 10, 5] }),
+    // the hood, the grille, round fenders, headlights
+    c('hood', [-6, 5, 8], [12, 6, 8], (p) => { paintBody(p); if (p.f === 'east' || p.f === 'west') for (let x = 2; x < p.w - 1; x += 2) p.set(x, 2, TK.paintDark); }),
+    c('grille', [-5, 4.5, 16], [10, 6.5, 0.6], (p) => { p.fill(TK.chrome); for (let x = 1; x < p.w; x += 2) p.col(x, TK.chromeDark); }),
+    c('bumper', [-8, 3, 16.4], [16, 1.5, 1], (p) => { p.fill(TK.chrome); p.bottom(1, TK.chromeDark); }),
+    c('fender_fl', [-10, 6, 7.5], [3.5, 1.2, 7.5], paintBody), c('fender_fr', [6.5, 6, 7.5], [3.5, 1.2, 7.5], paintBody),
+    c('fender_rl', [-10, 6, -13.5], [3.5, 1.2, 7.5], paintBody), c('fender_rr', [6.5, 6, -13.5], [3.5, 1.2, 7.5], paintBody),
+    g('glow', [0, 9, 16], [
+      c('lamp_l', [-6.5, 8, 15], [2.5, 2.5, 1.5], (p) => p.fill(TK.lamp)),
+      c('lamp_r', [4, 8, 15], [2.5, 2.5, 1.5], (p) => p.fill(TK.lamp)),
+    ]),
+  ],
+};
+
+export const propModels = [truck,tractor, pumpkin, woodpile, well, skull, barrel, wagon, tumbleweed, dish, crate, mast, probe, seastack, lifering, driftlog];

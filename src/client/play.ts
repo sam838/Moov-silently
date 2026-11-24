@@ -37,11 +37,12 @@ import {
   makeScarecrow,
   makeSleepingDog,
 } from './actors/models';
-import { modelCopy } from './actors/assets';
+import { modelCopy, type ModelName } from './actors/assets';
 import { createFx, type Fx } from './scene/fx';
 import { sfx } from './audio';
 import { buildBoard, INTRO_PROP_DELAY, introDelay, TILE_TOP, type Board } from './scene/board';
 import { WATER_Y, type World } from './scene/world';
+import { DESERT_V2, WORLD_GROUND_Y } from './look';
 import type { Bubbles } from './ui/bubbles';
 
 export type TurnInfo = {
@@ -186,6 +187,27 @@ const MOTION: Record<Place, { dur: number; hop: number }> = {
   sea: { dur: 1.25, hop: 0.45 },
 };
 const ACTOR_SCALE = 1.3;
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
+const BEAM_MAT = new THREE.MeshBasicMaterial({ color: 0x8ff0e0, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+
+/** The getaway vehicles. Seats are in the model's own units (x across, y up, z forward); Bessie takes the first. */
+type RideKind = 'truck' | 'train' | 'ufo' | 'ship';
+const RIDE_LINES: Record<RideKind, 'getaway' | 'getawayTrain' | 'getawayUfo' | 'getawayShip'> = {
+  truck: 'getaway',
+  train: 'getawayTrain',
+  ufo: 'getawayUfo',
+  ship: 'getawayShip',
+};
+const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+/** rear: how far the vehicle reaches behind its origin (model units), so it parks clear of the gate. */
+const RIDES: Record<RideKind, { model: ModelName; scale: number; turn: number; out: number; rear: number; seats: THREE.Vector3[]; sound: () => void }> = {
+  truck: { model: 'truck', scale: 1.2, turn: 0, out: 1.75, rear: 16.5, seats: [v(-3.5, 7.5, 1.5), v(3, 6, -4.5), v(-3, 6, -9.5), v(3, 6, -13), v(-3, 6, -13)], sound: () => sfx.honk() },
+  // the herd rides in the cattle car; Bessie in it too (she's a cow, not an engine driver)
+  train: { model: 'train', scale: 1.1, turn: 0, out: 0, rear: 24, seats: [v(-2.5, 5, -6), v(2.5, 5, -9), v(-2.5, 5, -14), v(2.5, 5, -18), v(-2.5, 5, -20)], sound: () => sfx.whistle() },
+  ufo: { model: 'ufo', scale: 2.6, turn: 0, out: 1.9, rear: 0, seats: [v(0, 0, 0)], sound: () => sfx.warp() },
+  // the sailboat's bow faces -z, so it turns round to sail off forwards; the herd stands on the after deck
+  ship: { model: 'sailboat', scale: 1.7, turn: Math.PI, out: 2, rear: 11, seats: [v(0, 2, 8), v(-1.6, 2, 5), v(1.6, 2, 5), v(-1.6, 2, 2), v(1.6, 2, 2)], sound: () => sfx.shipHorn() },
+};
 const HIT_STOP_MS = 120; // frozen beat between "spotted" and the reaction (large feedback tier)
 const fxByWorld = new WeakMap<World, Fx>();
 const fxFor = (w: World): Fx => {
@@ -252,6 +274,10 @@ const LINES = {
   gagGhost: ['Moo-ooo-ooo…', 'Tell the herd… I tried.', 'I see a light. Oh. Lantern.'],
   gagPoof: ['*cough*', '…', 'Still here. Sort of.'],
   win: ['Out. All of us.', 'Clean escape.', "Gate's behind us. Don't look back."],
+  getaway: ['Everyone in. Floor it!', 'To the truck!', 'Getaway time.', 'Nobody saw a thing. Drive!'],
+  getawayTrain: ['All aboard!', 'Next stop: anywhere but here.', 'Choo choo, farmer.'],
+  getawayUfo: ['Beam us up!', 'Take me to your meadow.', 'Out of this world. Literally.'],
+  getawayShip: ['All hands on deck!', 'Anchors aweigh!', 'Full sail. Quietly.'],
   bell: ['Ooh. Shiny.', 'Mine now.', 'Ding. Quietly.', 'Gold. On a cow. Finally.'],
   bellWin: ['And the bell comes too.', 'Shiny AND free.', 'Ding ding. Home.'],
 };
@@ -288,6 +314,26 @@ export class Stage {
   private nextGoatTalk = performance.now() + 6000;
   private nextSnore = performance.now() + 2500;
   private lanterns: THREE.PointLight[] = [];
+  /**
+   * The getaway vehicle waiting outside the gate: a truck on the farm, a steam train on the desert's
+   * railroad, a flying saucer on the Moon, a sailing ship at sea. The herd boards it on a win and it leaves.
+   */
+  private ride: {
+    kind: RideKind;
+    obj: THREE.Group;
+    base: THREE.Vector3;
+    drive: THREE.Vector3;
+    heading: number;
+    scale: number;
+    wheels: THREE.Object3D[];
+    seats: THREE.Vector3[];
+    driveAt: number;
+    lastFx: number;
+  } | null = null;
+  private riders: { a: Actor; local: THREE.Vector3 }[] = [];
+  /** Moon: cows being beamed up into the saucer (shrinking into the beam). */
+  private beaming: { a: Actor; t0: number; from: THREE.Vector3 }[] = [];
+  private beam: THREE.Mesh | null = null;
   /** Tonight's golden cowbell (the daily bonus), if this stage has it. */
   private bell: { obj: THREE.Group; base: THREE.Vector3; takenAt: number; light: THREE.PointLight } | null = null;
   private history: State[];
@@ -390,6 +436,7 @@ export class Stage {
     L.munchers.forEach((p) => this.munchersA.push(this.makeActor(makeGoat(), p, Math.PI * 0.85)));
 
     if (L.bell && !this.preview) this.makeBell(L.bell);
+    if (!this.preview) this.makeRide();
 
     this.history = [initState(L)];
     this.shown = this.history[0]!;
@@ -655,6 +702,7 @@ export class Stage {
       if (t >= this.introTimes.end) this.endIntro();
     }
     this.animateBell(time, now);
+    this.animateRide(time, now);
     const all = [this.bessie, ...this.popIns()];
     let animating = false;
     for (const a of all) {
@@ -679,7 +727,10 @@ export class Stage {
       }
       // idle life: breathing / tiptoe bob
       a.rig.position.y = Math.max(0, Math.sin(time * 2.2 + a.phase)) * 0.012 + a.lift;
-      if (this.place === 'moon') {
+      const riding = this.riders.some((r) => r.a === a);
+      if (riding) {
+        // seated in the getaway vehicle: no swimming, no moon bounce
+      } else if (this.place === 'moon') {
         if (a.obj.getObjectByName('ufo')) {
           // the saucer hovers just above the dust, rocking a little
           a.rig.position.y += UFO_HOVER + Math.sin(time * 1.6 + a.phase) * 0.03;
@@ -1479,7 +1530,8 @@ export class Stage {
       sfx.win();
       this.fx.confetti(this.bessie.obj.position);
       this.world.addTrauma(0.3);
-      this.bubbles.say(this.bessie.obj, pick(this.bellTaken ? LINES.bellWin : LINES.win), { ms: 2500 });
+      this.bubbles.say(this.bessie.obj, pick(this.bellTaken ? LINES.bellWin : this.ride ? LINES[RIDE_LINES[this.ride.kind]] : LINES.win), { ms: 2500 });
+      if (this.ride) return this.getaway();
       const L = this.level;
       const [er, ec] = L.exit;
       // Out through the gate: away from the board edge the gate sits on.
@@ -1501,6 +1553,209 @@ export class Stage {
       });
       window.setTimeout(() => !this.disposed && this.events.onWin([...this.moves]), Math.max(1300, 900 + cows.length * 260));
     }, STEP_MS);
+  }
+
+  // ---------- the getaway vehicle ----------
+  /** Where the gate leads out (row/col step) and the gate tile in the world. */
+  private exitOut(): { out: RC; gate: THREE.Vector3 } {
+    const L = this.level;
+    const [er, ec] = L.exit;
+    const out: RC = er === 0 ? [-1, 0] : er === L.rows - 1 ? [1, 0] : ec === 0 ? [0, -1] : [0, 1];
+    return { out, gate: this.board.toWorld(L.exit) };
+  }
+
+  private makeRide() {
+    const { out, gate } = this.exitOut();
+    const outW = new THREE.Vector3(out[1], 0, out[0]);
+    // everything leaves along the road, to the right of the way out
+    const drive = new THREE.Vector3(-outW.z, 0, outW.x);
+    const along = Math.atan2(drive.x, drive.z);
+    const backGate = this.level.exit[0] === 0;
+    let kind: RideKind = 'truck';
+    if (this.place === 'moon') kind = 'ufo';
+    else if (this.place === 'sea') kind = 'ship';
+    else if (this.place === 'desert' && DESERT_V2 && backGate) kind = 'train';
+    const spec = RIDES[kind];
+    const model = modelCopy(spec.model);
+    if (!model) return;
+    const obj = new THREE.Group();
+    obj.add(model);
+    obj.scale.setScalar(spec.scale);
+    const heading = along + spec.turn;
+    obj.rotation.y = heading;
+    const unit = spec.scale / 16;
+    let base: THREE.Vector3;
+    if (kind === 'train') {
+      // on the railroad behind the back road, the cattle car level with the gate
+      const railZ = -((this.level.rows + 0.5) / 2 + 0.25 + 2.4);
+      base = new THREE.Vector3(gate.x, WORLD_GROUND_Y + 0.17, railZ).addScaledVector(drive, 13 * unit);
+    } else {
+      // parked on the road just past the gate (its tail clear of the way out), pointing down the road;
+      // the saucer hovers right over the road in front of the gate
+      base = gate.clone().addScaledVector(outW, spec.out);
+      if (kind !== 'ufo') base.addScaledVector(drive, 0.6 + spec.rear * unit);
+      if (kind === 'ufo') base.y = TILE_TOP + 1.9;
+      if (kind === 'ship') base.y = WATER_Y - 0.02;
+    }
+    obj.position.copy(base);
+    const wheels: THREE.Object3D[] = [];
+    obj.traverse((o) => {
+      if (/^wheel_[a-z0-9]+$/.test(o.name)) wheels.push(o);
+    });
+    this.root.add(obj);
+    this.ride = { kind, obj, base, drive, heading, scale: spec.scale, wheels, seats: spec.seats, driveAt: 0, lastFx: 0 };
+  }
+
+  /** A point on the vehicle (model units: x across, y up, z forward) in the stage's space. */
+  private onRide(local: THREE.Vector3): THREE.Vector3 {
+    const r = this.ride;
+    if (!r) return local.clone();
+    return local.clone().multiplyScalar(r.scale / 16).applyAxisAngle(UP_AXIS, r.heading).add(r.obj.position);
+  }
+
+  /** Everyone boards (Bessie first), the horn or whistle, and away it goes. */
+  private getaway() {
+    const r = this.ride;
+    if (!r) return;
+    if (!this.demo) this.world.showcase(r.obj); // the camera turns to the getaway
+    const { out, gate } = this.exitOut();
+    const face = angleFor(out[0], out[1]);
+    const cows = [this.bessie, ...this.shown.order.map((p) => this.friends[p])].filter((a): a is Actor => !!a);
+    const ufo = r.kind === 'ufo';
+    if (ufo) this.showBeam(true);
+    cows.forEach((a, i) => {
+      const local = r.seats[Math.min(i, r.seats.length - 1)] ?? new THREE.Vector3();
+      window.setTimeout(() => {
+        if (this.disposed) return;
+        if (i > 0) this.moveActor(a, gate, { hop: 0.2, dur: 230, face });
+        window.setTimeout(() => {
+          if (this.disposed) return;
+          if (ufo) {
+            // step into the beam under the saucer, then float up into it
+            const under = r.obj.position.clone().setY(TILE_TOP);
+            this.moveActor(a, under, { hop: 0.25, dur: 380, face: r.heading });
+            window.setTimeout(() => {
+              if (this.disposed) return;
+              this.beaming.push({ a, t0: performance.now(), from: a.obj.position.clone() });
+              sfx.beam();
+            }, 400);
+            return;
+          }
+          // out onto the road first, then hop aboard
+          const road = gate.clone().addScaledVector(new THREE.Vector3(out[1], 0, out[0]), r.kind === 'train' ? 1.75 : RIDES[r.kind].out);
+          this.moveActor(a, road, { hop: 0.2, dur: 260, face });
+          window.setTimeout(() => {
+            if (this.disposed) return;
+            const to = this.onRide(local);
+            const far = a.obj.position.distanceTo(to);
+            a.obj.scale.setScalar(a.baseScale * 0.78); // squeeze in
+            this.moveActor(a, to, { hop: 0.35 + far * 0.18, dur: 360 + far * 90, face: r.heading });
+            sfx.step();
+            window.setTimeout(() => !this.disposed && this.riders.push({ a, local }), 370 + far * 90);
+          }, 270);
+        }, i > 0 ? 240 : 0);
+      }, 200 + i * 300);
+    });
+    const seated = 200 + cows.length * 300 + (ufo ? 1500 : 1200);
+    window.setTimeout(() => {
+      if (this.disposed) return;
+      RIDES[r.kind].sound();
+      this.bubbles.say(this.bessie.obj, pick(LINES[RIDE_LINES[r.kind]]), { ms: 1400 });
+    }, seated);
+    window.setTimeout(() => {
+      if (this.disposed) return;
+      if (ufo) this.showBeam(false);
+      if (r.kind === 'truck') sfx.engine();
+      r.driveAt = performance.now();
+      this.world.addTrauma(0.12);
+    }, seated + 500);
+    window.setTimeout(() => !this.disposed && this.events.onWin([...this.moves]), seated + 500 + 2000);
+  }
+
+  /** The saucer's tractor beam: a soft teal cone down to the ground. */
+  private showBeam(on: boolean) {
+    const r = this.ride;
+    if (!r) return;
+    if (!this.beam) {
+      const h = r.obj.position.y - TILE_TOP;
+      this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.75, h, 18, 1, true), BEAM_MAT);
+      this.beam.position.set(0, -h / 2, 0);
+      this.beam.scale.setScalar(1 / r.scale);
+      r.obj.add(this.beam);
+      this.beam.position.y = (-h / 2) / r.scale;
+    }
+    this.beam.visible = on;
+  }
+
+  private animateRide(time: number, now: number) {
+    const r = this.ride;
+    if (!r) return;
+    let dist = 0;
+    let s = 0;
+    if (r.driveAt > 0) {
+      s = (now - r.driveAt) / 1000;
+      dist = (r.kind === 'ship' ? 1.6 : r.kind === 'train' ? 2.6 : 3.2) * s * s + 0.6 * s;
+    }
+    r.obj.position.copy(r.base).addScaledVector(r.drive, dist);
+    const running = this.riders.length > 0 || r.driveAt > 0;
+    if (r.kind === 'ufo') {
+      // hovering and turning slowly; when it goes: a wobble, then up and away
+      r.obj.position.y += Math.sin(time * 1.8) * 0.06 + (r.driveAt > 0 ? 2.2 * s * s : 0);
+      r.obj.rotation.y = r.heading + time * 0.6;
+      r.obj.rotation.z = r.driveAt > 0 ? Math.sin(time * 20) * 0.12 * Math.max(0, 1 - s) : Math.sin(time * 1.3) * 0.04;
+      const lights = r.obj.getObjectByName('ufo_lights');
+      if (lights) lights.rotation.y = time * (r.driveAt > 0 ? 9 : 2.5);
+    } else if (r.kind === 'ship') {
+      // riding the swell, a little roll
+      r.obj.position.y += Math.sin(time * 1.6) * 0.04;
+      r.obj.rotation.z = Math.sin(time * 1.1) * 0.05;
+      r.obj.rotation.x = Math.sin(time * 0.9) * 0.03;
+    } else if (running) {
+      r.obj.position.y += Math.abs(Math.sin(time * (r.kind === 'train' ? 22 : 38))) * 0.012;
+    }
+    // wheels turn with the distance
+    for (const w of r.wheels) w.rotation.x = dist / ((3 / 16) * r.scale);
+    // what it leaves behind
+    if (r.driveAt > 0 && now - r.lastFx > 110 && s < 1.8) {
+      r.lastFx = now;
+      if (r.kind === 'truck') {
+        const rear = this.onRide(new THREE.Vector3(0, 0, -15));
+        if (this.place === 'moon') this.fx.moonDust(rear, true);
+        else this.fx.dust(rear, true);
+      } else if (r.kind === 'train') {
+        this.fx.burst(this.onRide(new THREE.Vector3(0, 23, 24.5)), {
+          count: 4, colors: [0xf2efe6, 0xd9d4c8, 0xbcb6aa], speed: 0.6, up: 0.95, size: 0.16, life: 1.1, gravity: 1.2, drag: 1.5, shape: 'ball',
+        });
+      } else if (r.kind === 'ship') {
+        this.fx.splash(this.onRide(new THREE.Vector3(0, 0, 11)), false);
+      } else {
+        this.fx.sparkle(r.obj.position);
+      }
+    }
+    // riders stay in their seats
+    for (const { a, local } of this.riders) {
+      const at = this.onRide(local);
+      a.from.copy(at);
+      a.to.copy(at);
+      a.dur = 0;
+      a.hop = 0;
+      a.rotFrom = r.heading;
+      a.rotTo = r.heading;
+      a.rotWalk = null;
+    }
+    // beamed cows float up into the saucer, shrinking, and are gone
+    for (const b of this.beaming) {
+      const k = Math.min(1, (now - b.t0) / 900);
+      const top = r.obj.position.clone();
+      const at = b.from.clone().lerp(top, k * k);
+      b.a.from.copy(at);
+      b.a.to.copy(at);
+      b.a.dur = 0;
+      b.a.hop = 0;
+      b.a.obj.rotation.y += 0.15;
+      b.a.obj.scale.setScalar(b.a.baseScale * Math.max(0.01, 1 - k * 0.95));
+      b.a.obj.visible = k < 1;
+    }
   }
 
   /** Show `s` immediately (or with a quick slide) without counting as a move. */
@@ -1716,6 +1971,7 @@ export class Stage {
     this.disposed = true;
     this.offFrame();
     this.world.punchIn(null);
+    this.world.showcase(null);
     if (!this.demo) this.world.setFocus(null);
     this.bubbles.clear();
     this.world.scene.remove(this.root);

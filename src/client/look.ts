@@ -17,6 +17,18 @@ export const WORLD_LOOK = lookParam() !== 'board';
  * The land around the farm is laid out like a real little farm (the default): barn and silo by the crop
  * field, the farmer's house on the road, his flower garden and pond. ?scenery=v1 shows the old scatter.
  */
+/**
+ * The desert laid out as a frontier ranch town (the default): ranch house and windpump, a saloon and a
+ * store on main street, the railroad behind (the getaway train runs on it). ?desert=v1: the old scatter.
+ */
+export const DESERT_V2 = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('desert') !== 'v1';
+  } catch {
+    return true;
+  }
+})();
+
 export const SCENERY_V2 = (() => {
   try {
     return new URLSearchParams(window.location.search).get('scenery') !== 'v1';

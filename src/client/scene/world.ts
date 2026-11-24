@@ -3,11 +3,13 @@ import * as THREE from 'three';
 import { modelCopy, modelMesh, type ModelName } from '../actors/assets';
 import type { Place } from '../../shared/types';
 import { makeBarn, makeTree } from '../actors/models';
-import { SCENERY_V2, WORLD_GROUND_Y, WORLD_LOOK } from '../look';
+import { DESERT_V2, SCENERY_V2, WORLD_GROUND_Y, WORLD_LOOK } from '../look';
 import { DEFAULT_MOOD, PLACE_LOOKS } from './places';
 
 /** Height of the meadow around the board (the world look raises it to meet the field). */
 const GROUND_Y = WORLD_LOOK ? WORLD_GROUND_Y : -0.25;
+/** Models allowed in the getaway lane behind the farm (the road and the railroad themselves). */
+const LANE_OK: ReadonlySet<string> = new Set(['dirt', 'wagontrail', 'railtrack', 'telegraph']);
 /** The ocean's surface: just under the tile tops, so lantern light and move rings sit on the water. */
 export const WATER_Y = 0.065;
 /** Top of the sand in the shallow lagoon (the field): deep enough that the swimmers' legs clear it. */
@@ -52,6 +54,8 @@ export type World = {
   endIntro: () => void;
   /** Screen shake: add trauma 0..1 (shake = trauma², decays in real time). */
   addTrauma: (amount: number) => void;
+  /** The getaway: the camera glides over to this object and keeps it in view (null = back to normal). */
+  showcase: (obj: THREE.Object3D | null) => void;
   /** World look: the camera follows this object on wide screens (null = frame the whole board). */
   setFocus: (obj: THREE.Object3D | null) => void;
   /** World look: show the whole farm instead of following (the "see everything" button). */
@@ -250,7 +254,13 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     const UP = new THREE.Vector3(0, 1, 0);
     // Everything placed so far, as circles, so nothing overlaps.
     const taken: { x: number; z: number; r: number }[] = [];
-    const isClear = (x: number, z: number, r: number) => taken.every((t) => Math.hypot(x - t.x, z - t.z) > r + t.r);
+    // The getaway lane: the back road and the strip out to the railroad, from the left fence to the far
+    // right. The truck and the ship leave along it, the train runs in it: nothing is ever placed there.
+    const laneZ0 = -(d / 2 + 0.25) - 3.0;
+    const laneZ1 = -(d / 2 + 0.25) + 0.15;
+    const inLane = (x: number, z: number, r: number) => z + r > laneZ0 && z - r < laneZ1 && x + r > -w / 2 - 0.25;
+    const isClear = (x: number, z: number, r: number) =>
+      !inLane(x, z, r) && taken.every((t) => Math.hypot(x - t.x, z - t.z) > r + t.r);
     const offBoard = (x: number, z: number, margin: number) => Math.abs(x) > w / 2 + margin || Math.abs(z) > d / 2 + margin;
     // In front of the board, between it and the camera: only low things go there.
     const cameraSide = (x: number, z: number) => z > d / 2 + 0.3 && Math.abs(x) < w / 2 + 2;
@@ -269,6 +279,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     // How far floating junk sits down in the water (it's authored standing on the ground).
     const SINK: Partial<Record<string, number>> = { barrel: 0.24, crate: 0.17 };
     const put = (name: ModelName, x: number, z: number, r: number, turn = rnd() * Math.PI * 2, scale = 1) => {
+      // only roads, tracks and their poles may sit in the getaway lane
+      if (!LANE_OK.has(name) && inLane(x, z, Math.min(r, 0.5))) return;
       const o = modelCopy(name);
       if (!o) return;
       add(o, x, z, r, turn, scale);
@@ -289,7 +301,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     const nearHome = (lx: number, lz: number) =>
       new THREE.Vector3(lx, 0, lz).applyAxisAngle(UP, homeTurn).add(new THREE.Vector3(homeX, 0, homeZ));
     // The farm laid out like a real little farm instead of scattered props (?scenery=v1: the old scatter).
-    const planned = place === 'farm' && SCENERY_V2;
+    const planned = (place === 'farm' && SCENERY_V2) || (place === 'desert' && DESERT_V2);
     if (planned) {
       // (the barn and what stands by it are placed by layoutFarm, beside the crop field)
     } else if (sc.home.model === 'barn') add(makeBarn(), homeX, homeZ, sc.home.r, homeTurn, 1);
@@ -299,7 +311,80 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       put(n.model, at.x, at.z, n.r, n.turn === 'random' ? rnd() : homeTurn + n.turn);
     }
 
-    if (planned) layoutFarm();
+    if (planned && place === 'farm') layoutFarm();
+    if (planned && place === 'desert') layoutDesert();
+    // The desert ranch on the edge of a frontier town: the ranch house and its windpump by the left road,
+    // the town's main street (saloon, general store, water tower) on the right road, the railroad and its
+    // telegraph line behind, wagon-rut roads round the field, Joshua trees and saguaros, mesas far off.
+    function layoutDesert() {
+      const fx = w / 2 + 0.25;
+      const fz = d / 2 + 0.25;
+      const Q = Math.PI / 2;
+      // wagon-rut roads: down both sides and along the back (ruts run along each road)
+      for (let x = -fx - 0.85; x <= fx + 0.85; x += 1) put('wagontrail', x, -fz - 0.75, 0.5, Q);
+      for (let z = -fz + 0.25; z <= fz + 1.5; z += 1) {
+        put('wagontrail', -fx - 0.85, z, 0.5, 0);
+        put('wagontrail', fx + 0.85, z, 0.5, 0);
+      }
+      // the railroad behind the back road, telegraph poles along it
+      for (let x = -fx - 9; x <= fx + 9; x += 1) put('railtrack', x, -fz - 2.4, 0.45, 0);
+      for (let x = -fx - 8; x <= fx + 8; x += 3.5) put('telegraph', x, -fz - 3.25, 0.2, 0);
+      // LEFT: the ranch house square to the road, doors to the farm; windpump and trough beside it, the
+      // ranch's wagon and water barrels, a hay yard
+      const lroad = -fx - 0.85;
+      const ranchX = lroad - 0.5 - 1.1;
+      const ranchZ = -fz + 1.5;
+      put('ranch', ranchX, ranchZ, 1.2, Q);
+      put('windpump', ranchX - 0.4, ranchZ + 2.1, 0.6, 0);
+      put('trough', lroad - 1.0, ranchZ + 2.3, 0.4, 0);
+      put('wagon', ranchX - 0.7, ranchZ + 4.1, 1, 0.25);
+      put('barrel', lroad - 0.9, ranchZ + 3.6, 0.25, 0);
+      put('barrel', lroad - 1.3, ranchZ + 3.85, 0.25, 0, 0.9);
+      put('hay', ranchX - 0.8, ranchZ + 5.8, 0.4, 0.2);
+      put('hay', ranchX + 0.2, ranchZ + 5.95, 0.4, -0.15);
+      put('hay', ranchX - 0.3, ranchZ + 6.85, 0.4, 0.4);
+      put('woodpile', ranchX - 2.4, ranchZ - 0.2, 0.5, Q);
+      // RIGHT: main street on the road: the saloon and the general store facing the farm across the road,
+      // a hitching post and barrels on the boardwalk side, the water tower behind them
+      const rroad = fx + 0.85;
+      const saloonZ = -fz + 1.6;
+      put('saloon', rroad + 0.5 + 1.15, saloonZ, 1.3, -Q);
+      put('hitchpost', rroad + 0.55, saloonZ + 1.75, 0.2, Q);
+      const storeZ = saloonZ + 3.1;
+      put('generalstore', rroad + 0.5 + 1.0, storeZ, 1.1, -Q);
+      put('barrel', rroad + 0.75, storeZ + 1.55, 0.25, 0);
+      put('woodcrate', rroad + 0.8, storeZ - 1.45, 0.25, 0.3);
+      put('watertower', rroad + 3.5, saloonZ + 1.5, 0.7, 0.3);
+      put('wagon', rroad + 1.9, storeZ + 2.7, 1, -Q + 0.15);
+      // the desert around: saguaros and Joshua trees in loose stands, rocks and a skull, mesas far off
+      const stands: [number, number, ModelName][] = [
+        [-fx - 7, -fz - 1, 'saguaro'], [-fx - 7.5, fz - 1.5, 'joshuatree'], [fx + 7.5, -fz + 1, 'joshuatree'],
+        [fx + 7, fz, 'saguaro'], [-fx - 3.5, fz + 3.5, 'saguaro'], [fx + 3.5, fz + 4, 'joshuatree'],
+      ];
+      for (const [cx, cz, model] of stands) {
+        for (let i = 0, tries = 0; i < 4 && tries < 40; tries++) {
+          const x = cx + (rnd() - 0.5) * 3.5;
+          const z = cz + (rnd() - 0.5) * 3;
+          if (!offBoard(x, z, 0.9) || !isClear(x, z, 0.5) || cameraSide(x, z)) continue;
+          put(model, x, z, 0.5, rnd() * Math.PI * 2, 0.85 + rnd() * 0.45);
+          i++;
+        }
+      }
+      for (let i = 0, tries = 0; i < 10 && tries < 80; tries++) {
+        const x = (rnd() - 0.5) * (w + 18);
+        const z = (rnd() - 0.5) * (d + 12);
+        if (!offBoard(x, z, 1.6) || !isClear(x, z, 0.3)) continue;
+        put(rnd() < 0.8 ? 'rock' : 'skull', x, z, 0.3, rnd() * 6, 0.7 + rnd() * 0.5);
+        i++;
+      }
+      for (let i = 0, tries = 0; i < 8 && tries < 80; tries++) {
+        const x = (rnd() - 0.5) * (w + 16);
+        const z = (rnd() - 0.5) * (d + 10);
+        if (!offBoard(x, z, 1.2) || !isClear(x, z, 0.3)) continue;
+        put('tumbleweed', x, z, 0.3, rnd() * 6, 0.8 + rnd() * 0.4);
+        i++;
+      }
+    }
     function layoutFarm() {
       const fx = w / 2 + 0.25; // just outside the fence
       const fz = d / 2 + 0.25;
@@ -339,7 +424,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const F = -Q; // facing the farm (-x), across the road
       const road = fx + 0.85; // the road's centre (tiles are 1 wide)
       const shedX = fx + 3.3;
-      const shedZ = -fz + 0.4;
+      const shedZ = -fz + 0.95; // its front stays clear of the back road (the getaway lane)
       put('shed', shedX, shedZ, 1.1, 0);
       put('wheelbarrow', shedX + 1.5, shedZ + 1.2, 0.3, 0.6);
       // The house: its porch step (1.41 tiles in front of its middle) ends exactly at the road's edge.
@@ -421,7 +506,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     }
 
     // Big things far out behind the board; the fog turns them into a skyline.
-    if (sc.far && !planned) {
+    if (sc.far && (!planned || place === 'desert')) {
       const [lo, hi] = sc.far.scale;
       for (let i = 0, tries = 0; i < sc.far.count && tries < 60; tries++) {
         const a = Math.PI * (1.08 + rnd() * 0.84);
@@ -591,6 +676,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let boardW = 7.5;
   let boardD = 9.5;
   let focusObj: THREE.Object3D | null = null;
+  let showcaseObj: THREE.Object3D | null = null;
   let overview = false;
   const pan = new THREE.Vector3();
   const punch = new THREE.Vector3();
@@ -776,7 +862,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     // World look: glide after Bessie (rows only; the whole width is always in view).
     if (WORLD_LOOK && introMs <= 0 && !drift) {
       panWant.set(0, 0, 0);
-      if (following() && focusObj) {
+      if (showcaseObj) {
+        // the getaway: glide over towards the vehicle (most of the way) and keep it in view as it leaves
+        showcaseObj.getWorldPosition(focusPos);
+        panWant.set(Math.max(-3, Math.min(3, focusPos.x * 0.75)), 0, Math.max(-4.5, Math.min(4.5, (focusPos.z - 0.2) * 0.75)));
+      } else if (following() && focusObj) {
         focusObj.getWorldPosition(focusPos);
         if (camera.aspect >= 1) {
           const maxZ = Math.max(0, (boardD - FOLLOW_ROWS) / 2);
@@ -924,7 +1014,11 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       const from = restPos.clone().add(pan);
       punchWant.copy(at).sub(from).multiplyScalar(0.33);
     },
+    showcase: (obj) => {
+      showcaseObj = obj;
+    },
     setFocus: (obj) => {
+      showcaseObj = null;
       focusObj = obj;
       overview = false;
       doFit();
