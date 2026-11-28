@@ -116,7 +116,7 @@ Before the first run: create a private test subreddit for development (for examp
 4. Come back tomorrow.
 
 ### Board
-- Grid: the farm grows through the night (since Nov 24). Stage 1 is a quick 7 columns × 9 rows warm-up (1 guard), stage 2 is 9 × 11 (2 guards), stage 3 is a big 11 × 13 finale (3 guards, two friends to free). Tall grass and hay scale with the area. On wide screens the camera follows Bessie on bigger farms; the map button shows the whole farm. Player-built farms stay 7 × 9.
+- Grid: most farms are 7 columns × 9 rows. Sundays end on a Big Farm: stage 3 is 9 × 12 with three guards and two friends (`npx tsx tools/generate-levels.ts --big-only` makes just those, without touching other nights). On wide screens the camera follows Bessie on the big farm; the map button shows it all. Player-built farms stay 7 × 9.
 - Tile legend:
 
 | Char | Tile | Rules |
@@ -166,12 +166,15 @@ Each night happens at one place, the same for everyone (`placeForDay` in `daily.
 
 | Place | Night | Hiding spots | Around the board |
 |---|---|---|---|
-| Farm | Thu, Sat, Sun, Tue | Tall grass | Red barn, silo, trough, pines, bushes, flowers |
+| Farm | Thu, Sat, Sun (Big Farm), Tue | Tall grass | Red barn, silo, trough, pines, bushes, flowers |
 | Desert ranch | Mon | Sagebrush | Adobe ranch, turning windmill pump, saguaros, prickly pears, red mesas |
 | The Moon | Fri | Purple moon moss | Real low gravity (1/6 g), not zero gravity: everything stands on the dust; every step is a big, slow hop with hang time at the top; landings throw grey dust in clean arcs that fall straight back (no air, so no cloud); standing cows do a small slow bounce now and then. Only the farmer's flying saucer hovers. Grey dust, one harsh low sun, black space at the edges, stars, round craters. Lunar lander (hoof-print flag), rocket, dome habitat, solar panels, rover, a few crystal spires, cheese |
 | The middle of the ocean | Wed | Seaweed sticking out of the water | No ground: open water with rolling waves. Cows, the dog and the Goat swim (head above water, a ripple ring marks their square); the farmer patrols in a rowboat; hay floats; a jetty is the way out. Lighthouse, buoys with lights, palm islands, sailboats, a circling shark fin |
 
 **Scene picker (menu):** players can switch the look to any place (Farm / Desert / Ocean / Moon); tonight's place is the default and is tagged "tonight". Saved per device (`mq:scene`); picking tonight's place again follows the schedule. Looks only: same stages, par and leaderboard for everyone. Player farms can use any place (the editor's place button cycles them). Preview offline with `?place=moon` / `?place=sea` (the ocean) / `?place=desert`. Looks per place: `src/client/scene/places.ts`; models: `tools/art/{map,desert,moon,sea}.mjs` (`node tools/art/models.mjs . name,name` builds only the named models).
+
+### Each place has its own voice (Nov 28)
+- Every speech bubble moment (start, hiding, waiting, freeing a friend, idle chatter, getting caught, the win, the golden bell...) has its own lines on the desert (cowboy talk), the Moon (space jokes) and the ocean (sea talk); the farm keeps the original lines, and anything a place doesn't rewrite falls back to them (`PLACE_LINES` in `client/play.ts`). The farmer's log on the cards (how he found you, the quiet-night entries) and the "what hides you" hint (tall grass / sagebrush / moon moss / seaweed) follow the place too (`PLACE_FOUND`, `SLEPT_THROUGH`, `HIDE_NAME` in `client/game.ts`).
 
 ### The getaway (Nov 24)
 - Every escape ends in a getaway vehicle waiting just outside the gate, our own models; looks only. The herd boards it on a win, the camera glides over to it, and it leaves before the win card:
@@ -180,6 +183,12 @@ Each night happens at one place, the same for everyone (`placeForDay` in `daily.
   - Moon: a flying saucer (`ufo`, scaled up) hovers by the gate; a tractor beam lifts each cow up into it; it wobbles and zips up and away.
   - Ocean: a sailboat (`sailboat`) moored past the gate; the herd hops on the after deck; a ship's horn, a wake.
 - Code: `makeRide` / `getaway` / `animateRide` in `client/play.ts`; `world.showcase()` moves the camera.
+
+### The ocean's surroundings (Nov 28)
+- The default ocean is a coast (`layoutSea` in `scene/world.ts`, `?ocean=v1` for the old scatter), inspired by Maneater's holiday resort coast and DREDGE's fishing coast: piers down both sides of the lagoon; on the left a beach (umbrellas, lifeguard tower, beach huts), seaside town houses, a slowly turning Ferris wheel lit at night, a swimming raft and jet skis; on the right fishing boats moored along the pier, a rocky pine island with the lighthouse, a yacht, a speedboat and a wreck; buoys mark the getaway sea lane behind (kept clear); gulls circle the island and the beach; starfish, shells and coral on the sand. Models in `tools/art/harbor.mjs` and `tools/art/coast.mjs`.
+
+### The Moon's surroundings (Nov 28)
+- The default Moon is a little lunar farm base out of the Moon films (`layoutMoon` in `scene/world.ts`, `?moon=v1` for the old scatter): greenhouse domes and habitat pods joined by tubes, a landing pad with the lander, a solar field, a comms tower, the cheese mine, a moon buggy (LRV) and science station (ALSEP), boot and rover tracks, a lone monolith and a slow harvester crawling up and down. The getaway lane behind (rover tracks, footprints) stays clear for the UFO. Models in `tools/art/moonbase.mjs` and `tools/art/moonfilm.mjs`.
 
 ### The desert's surroundings (Nov 24)
 - The default desert is a frontier ranch town (`layoutDesert` in `scene/world.ts`, `?desert=v1` for the old scatter): ranch house with windpump, wagon and hay yard on the left road; a saloon (painted SALOON sign), general store and water tower on the right road; the railroad and telegraph poles behind; wagon-rut roads; Joshua trees and saguaros; mesas far off. Models in `tools/art/western.mjs`.
@@ -491,6 +500,8 @@ Already proven in the prototype. Keep and expand:
    - "Solid light is where they look now. Striped light is where they look next. Avoid both."
    - "Need the farmer to pass first? Tap Wait."
    - "Daisy is following you. Keep her out of the light too."
+   - Before a new player's very first stage (once, `mq:howto`), a "Tonight's job" card shows the three rules in little pixel pictures: Free your friends / Stay out of the light (with the place's hiding spot) / Then out the gate, plus "Every time you move, he moves. Caught? Undo is free." (Nov 28)
+   - "How to play" any time: the **Rules** sign button in the right corner (landscape) or the "How to play" link under the menu (portrait). Same three rules, plus one line each on the nights and par, the golden cowbell, clover and the shop, twists and Big Farm Sundays, and player farms. On big screens the card is wide (rules side by side, no scrolling). `showHowto` in `client/game.ts`.
 3. **Play screen:** HUD (stage x/3, name, moves, par), board, hint line, Undo / Wait / Restart.
 4. **Caught card:** funny line, Undo last move, Restart stage.
 5. **Stage clear card:** stars, moves, best, Next stage.

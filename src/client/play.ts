@@ -204,7 +204,8 @@ const RIDES: Record<RideKind, { model: ModelName; scale: number; turn: number; o
   truck: { model: 'truck', scale: 1.2, turn: 0, out: 1.75, rear: 16.5, seats: [v(-3.5, 7.5, 1.5), v(3, 6, -4.5), v(-3, 6, -9.5), v(3, 6, -13), v(-3, 6, -13)], sound: () => sfx.honk() },
   // the herd rides in the cattle car; Bessie in it too (she's a cow, not an engine driver)
   train: { model: 'train', scale: 1.1, turn: 0, out: 0, rear: 24, seats: [v(-2.5, 5, -6), v(2.5, 5, -9), v(-2.5, 5, -14), v(2.5, 5, -18), v(-2.5, 5, -20)], sound: () => sfx.whistle() },
-  ufo: { model: 'ufo', scale: 2.6, turn: 0, out: 1.9, rear: 0, seats: [v(0, 0, 0)], sound: () => sfx.warp() },
+  // the herd rides on top of the saucer: Bessie in the middle of the deck, friends round her
+  ufo: { model: 'ufo', scale: 2.6, turn: 0, out: 1.9, rear: 0, seats: [v(0, 0, 0), v(2.8, 0, 0), v(-2.8, 0, 0), v(0, 0, 2.8), v(0, 0, -2.8)], sound: () => sfx.warp() },
   // the sailboat's bow faces -z, so it turns round to sail off forwards; the herd stands on the after deck
   ship: { model: 'sailboat', scale: 1.7, turn: Math.PI, out: 2, rear: 11, seats: [v(0, 2, 8), v(-1.6, 2, 5), v(1.6, 2, 5), v(-1.6, 2, 2), v(1.6, 2, 2)], sound: () => sfx.shipHorn() },
 };
@@ -282,6 +283,73 @@ const LINES = {
   bellWin: ['And the bell comes too.', 'Shiny AND free.', 'Ding ding. Home.'],
 };
 
+type LineKey = keyof typeof LINES;
+
+/**
+ * Each place has its own voice: the same moments, said the way they'd be said there (the farm uses the
+ * lines above). Any moment a place doesn't rewrite falls back to the farm's line.
+ */
+const PLACE_LINES: Record<Place, Partial<Record<LineKey, readonly string[]>>> = {
+  farm: {},
+  desert: {
+    start: ['Moon is up. Spurs off. Go.', "This town ain't big enough for one farmer.", 'Quiet as a tumbleweed.'],
+    grass: ['I am sagebrush.', 'Just a shrub. A large, spotted shrub.', 'Tumbleweed. Definitely a tumbleweed.', 'Hold. Hold.'],
+    wait: ['*holds breath*', 'Not yet, partner.', 'Steady...'],
+    undo: ['That never happened, partner.', 'Back up the wagon.', 'Plan B.'],
+    freed: ["Took you long enough. It's dusty in here.", 'Yeehaw! Quietly. Yeehaw quietly.', 'My hero! Is there any water?', 'I knew you would come, partner.'],
+    penned: ['Psst! Over here, partner!', 'Help! Quietly!', 'Bessie? That you under all the dust?'],
+    farmerIdle: ['*yawn*', 'Mighty quiet tonight.', 'Who drank my sarsaparilla?', 'Must polish my boots.', 'Was that a tumbleweed?'],
+    dogIdle: ['sniff sniff', '*wags*', 'Was that a coyote?'],
+    lineIdle: ['*chews a cactus*', 'Are we there yet?', 'Sand in my hooves.', "I'm thirsty.", 'Shh!'],
+    caughtFarmer: ['…Is that a cow?', 'Hold it right there, cow!', 'Cattle rustlers! At night!'],
+    caughtDog: ['WOOF! WOOF!', 'Arooo! (translation: COW!)'],
+    caughtBump: ['Oh! Pardon me, ma’am.', 'Howdy. Wait. COW!'],
+    snore: ['Zzz...', 'z z Z', '*snore*', '*dreams of campfire beans*'],
+    statue: ["I'm a cactus.", 'You saw nothing, sheriff.', 'Just a mirage. Go back to bed.'],
+    win: ['Out. All of us.', 'Ride off into the sunset. Well, the moon.', 'Clean getaway, partner.'],
+    bell: ['Ooh. Shiny.', 'Gold! We struck gold!', 'Mine now, partner.'],
+    bellWin: ['And the gold comes too.', 'Rich AND free.', 'Ding ding. Yeehaw.'],
+  },
+  moon: {
+    start: ['Low gravity. Low profile. Go.', 'One small step for a cow...', 'Houston, we have a cow.'],
+    grass: ['I am moon moss.', 'Act natural. Natural for the Moon.', 'Just a very purple weed.', 'Hold. Hold.'],
+    wait: ['*holds breath* (no air anyway)', 'Not yet.', 'Wait for it.'],
+    undo: ['That never happened. Time is weird up here.', 'Again. Smarter.', 'Plan B, space edition.'],
+    freed: ["Took you long enough. It's freezing up here.", 'My hero! Is the Moon really cheese?', 'Finally. I can see my house from here.', 'I knew you would come. At light speed!'],
+    penned: ['Psst! Over here!', 'Help! Quietly! In space nobody can hear you moo.', 'Bessie? Is that you in a helmet?'],
+    farmerIdle: ['*yawn*', 'Did I leave the oven on? Back on Earth?', 'Quiet orbit. Lovely.', 'Who ate my space sandwich?', 'Earth looks small tonight.'],
+    dogIdle: ['sniff sniff', '*wags in slow motion*', 'Was that a moon squirrel?'],
+    lineIdle: ['*floats a little*', 'Are we there yet?', 'My ears are popping.', "I'm hungry. Is that cheese?", 'Shh!'],
+    caughtFarmer: ['…Is that a cow? On the MOON?', 'Alien cows! I knew it!', 'Cows. Hopping. At night. Noted.'],
+    caughtDog: ['WOOF! WOOF!', 'Bark! (translation: SPACE COW!)'],
+    caughtBump: ['Oh! Excuse me. Nice helmet.', 'Huh? Sorry, ma’am. Small Moon.'],
+    snore: ['Zzz...', 'z z Z', '*snore*', '*dreams of floating sausages*'],
+    statue: ["I'm a moon rock.", 'You saw nothing, astronaut.', 'This is a dream. Go back to orbit.'],
+    win: ['Out. All of us.', 'Mission accomplished.', 'The cow has landed.'],
+    bell: ['Ooh. Shiny.', 'A moon bell!', 'Gold. In space. Finally.'],
+    bellWin: ['And the moon bell comes too.', 'Shiny AND weightless.', 'Ding ding. Liftoff.'],
+  },
+  sea: {
+    start: ['Snouts up. Tails down. Go.', 'Swim quiet, swim fast.', 'He rows. We swim.'],
+    grass: ['I am seaweed.', 'Act natural. Like a fish.', 'Just a very large kelp.', 'Blub. Blub.'],
+    wait: ['*holds breath underwater*', 'Not yet.', 'Tread water...'],
+    undo: ['That never happened. Like a wave.', 'Back to the last buoy.', 'Plan B.'],
+    freed: ["Took you long enough. I'm all wrinkly.", 'My hero! Is it snack time? Not fish, please.', "Finally. I can't feel my hooves.", 'I knew you would come. Swimmingly.'],
+    penned: ['Psst! Over here! Blub!', 'Help! Quietly!', 'Bessie? Is that you, all wet?'],
+    farmerIdle: ['*yawn*', 'Did I leave the anchor down?', 'Calm sea. Lovely.', 'Who ate my fish sandwich?', 'Arr.'],
+    dogIdle: ['sniff sniff', '*paddles*', 'Was that a seagull?'],
+    lineIdle: ['*blows bubbles*', 'Are we there yet?', 'Something touched my leg.', "I'm hungry.", 'Shh!'],
+    caughtFarmer: ['…Is that a cow? Swimming?', 'Cow overboard!', 'Sea cows! Real ones!'],
+    caughtDog: ['WOOF! WOOF! *splash*', 'Bark! (translation: WET COW!)'],
+    caughtBump: ['Oh! Excuse me. Lovely stroke.', 'Huh? Sorry, ma’am. Bumpy sea.'],
+    snore: ['Zzz...', 'z z Z', '*snore*', '*dreams of sardines*'],
+    statue: ["I'm a buoy.", 'You saw nothing, captain.', 'This is a dream. Go back to your bunk.'],
+    win: ['Out. All of us.', 'Land ho!', "Smooth sailing. Don't look back."],
+    bell: ['Ooh. Shiny.', 'Sunken treasure!', 'Ding. Glub.'],
+    bellWin: ['And the treasure comes too.', 'Shiny AND dry. Almost.', 'Ding ding. Ahoy.'],
+  },
+};
+
 /** A plain stand-in if the golden bell model didn't load: a gold cone with a dark clapper. */
 function makeBellFallback(): THREE.Group {
   const g = new THREE.Group();
@@ -332,8 +400,12 @@ export class Stage {
   } | null = null;
   private riders: { a: Actor; local: THREE.Vector3 }[] = [];
   /** Moon: cows being beamed up into the saucer (shrinking into the beam). */
-  private beaming: { a: Actor; t0: number; from: THREE.Vector3 }[] = [];
+  private beaming: { a: Actor; t0: number; from: THREE.Vector3; local: THREE.Vector3 }[] = [];
   private beam: THREE.Mesh | null = null;
+  /** A line for this moment, in this place's voice. */
+  private line(k: LineKey): string {
+    return pick(PLACE_LINES[this.place][k] ?? LINES[k]);
+  }
   /** Tonight's golden cowbell (the daily bonus), if this stage has it. */
   private bell: { obj: THREE.Group; base: THREE.Vector3; takenAt: number; light: THREE.PointLight } | null = null;
   private history: State[];
@@ -547,7 +619,7 @@ export class Stage {
   private startChatter() {
     if (this.preview) return;
     const L = this.level;
-    const opener = this.demo ? 'I am grass.' : pick(LINES.start);
+    const opener = this.demo ? (PLACE_LINES[this.place].grass ?? LINES.grass)[0] ?? 'I am grass.' : this.line('start');
     window.setTimeout(() => !this.disposed && this.bubbles.say(this.bessie.obj, opener, { ms: 2400 }), 150);
     const farmer = this.guards[L.guards.findIndex((g) => g.kind === 'farmer')];
     if (farmer) {
@@ -560,13 +632,13 @@ export class Stage {
     const sneezy = L.sneezer === undefined ? undefined : this.friends[L.sneezer];
     if (sneezy) {
       window.setTimeout(
-        () => !this.disposed && this.bubbles.say(sneezy.obj, pick(LINES.sneezyIntro), { ms: 2600, chatter: true }),
+        () => !this.disposed && this.bubbles.say(sneezy.obj, this.line('sneezyIntro'), { ms: 2600, chatter: true }),
         5200
       );
     }
     if (firstFriend) {
       window.setTimeout(
-        () => !this.disposed && this.bubbles.say(firstFriend.obj, pick(LINES.penned), { ms: 2000, chatter: true }),
+        () => !this.disposed && this.bubbles.say(firstFriend.obj, this.line('penned'), { ms: 2000, chatter: true }),
         4000
       );
     }
@@ -854,7 +926,7 @@ export class Stage {
     if (this.sleepersA.length && (this.mode === 'play' || this.mode === 'anim') && now > this.nextSnore) {
       this.nextSnore = now + 3800 + Math.random() * 2500;
       const z = pick(this.sleepersA);
-      if (z) this.bubbles.say(z.obj, pick(LINES.snore), { ms: 1700, height: 0.55, chatter: true });
+      if (z) this.bubbles.say(z.obj, this.line('snore'), { ms: 1700, height: 0.55, chatter: true });
     }
 
     if (this.demo && this.mode === 'play' && now >= this.nextDemoTick) {
@@ -872,11 +944,11 @@ export class Stage {
       this.nextGoatTalk = now + 7000 + Math.random() * 5000;
       const m = pick(this.munchersA);
       const hidden = this.hidersA.filter((_, i) => this.shown.hidden[i]);
-      if (m && this.shown.bales.length && Math.random() < 0.7) this.bubbles.say(m.obj, pick(LINES.goatEyes), { ms: 1800, chatter: true });
-      else if (m && Math.random() < 0.5) this.bubbles.say(m.obj, pick(LINES.goatEyes), { ms: 1800, chatter: true });
+      if (m && this.shown.bales.length && Math.random() < 0.7) this.bubbles.say(m.obj, this.line('goatEyes'), { ms: 1800, chatter: true });
+      else if (m && Math.random() < 0.5) this.bubbles.say(m.obj, this.line('goatEyes'), { ms: 1800, chatter: true });
       else if (hidden.length && Math.random() < 0.6) {
         const h = pick(hidden);
-        if (h) this.bubbles.say(h.obj, pick(LINES.goatHide), { ms: 1400, height: 0.7, chatter: true });
+        if (h) this.bubbles.say(h.obj, this.line('goatHide'), { ms: 1400, height: 0.7, chatter: true });
       }
     }
 
@@ -891,17 +963,17 @@ export class Stage {
     const options: (() => void)[] = [];
     this.guards.forEach((g, i) => {
       const kind = this.level.guards[i]?.kind;
-      options.push(() => this.bubbles.say(g.obj, pick(kind === 'dog' ? LINES.dogIdle : LINES.farmerIdle), { ms: 2000, chatter: true }));
+      options.push(() => this.bubbles.say(g.obj, this.line(kind === 'dog' ? 'dogIdle' : 'farmerIdle'), { ms: 2000, chatter: true }));
     });
     const s = this.shown;
     if (s.line.length > 0) {
       const idx = Math.floor(Math.random() * s.line.length);
       const pen = s.order[idx];
       const f = pen === undefined ? undefined : this.friends[pen];
-      if (f) options.push(() => this.bubbles.say(f.obj, pick(LINES.lineIdle), { ms: 1800, chatter: true }));
+      if (f) options.push(() => this.bubbles.say(f.obj, this.line('lineIdle'), { ms: 1800, chatter: true }));
     }
     this.friends.forEach((f, i) => {
-      if (!s.freed[i]) options.push(() => this.bubbles.say(f.obj, pick(LINES.penned), { ms: 1600, chatter: true }));
+      if (!s.freed[i]) options.push(() => this.bubbles.say(f.obj, this.line('penned'), { ms: 1600, chatter: true }));
     });
     pick(options)?.();
   }
@@ -985,7 +1057,7 @@ export class Stage {
     if (r.invalid) {
       this.bumpFeedback(action);
       if (isDrop(action)) {
-        this.bubbles.say(this.bessie.obj, pick(LINES.hayNo), { ms: 1400 });
+        this.bubbles.say(this.bessie.obj, this.line('hayNo'), { ms: 1400 });
         this.refreshStatic();
         this.events.onChange(cur.t);
       }
@@ -1019,13 +1091,13 @@ export class Stage {
       return next.has(`${r.state.b[0] + (o[0] ?? 0)},${r.state.b[1] + (o[1] ?? 0)}`);
     });
     if (r.dropped) {
-      if (r.popped < 0 && Math.random() < 0.4) this.bubbles.say(this.bessie.obj, pick(LINES.haySet), { ms: 1400, chatter: true });
+      if (r.popped < 0 && Math.random() < 0.4) this.bubbles.say(this.bessie.obj, this.line('haySet'), { ms: 1400, chatter: true });
     } else if (action === 'wait') {
       sfx.wait();
-      if (Math.random() < 0.2) this.bubbles.say(this.bessie.obj, pick(LINES.wait), { ms: 1200, chatter: true });
+      if (Math.random() < 0.2) this.bubbles.say(this.bessie.obj, this.line('wait'), { ms: 1200, chatter: true });
     } else {
       sfx.step();
-      if (inGrass && Math.random() < 0.2) this.bubbles.say(this.bessie.obj, pick(LINES.grass), { ms: 1500, chatter: true });
+      if (inGrass && Math.random() < 0.2) this.bubbles.say(this.bessie.obj, this.line('grass'), { ms: 1500, chatter: true });
     }
     this.twistReactions(cur, r.state, r.pushed);
     if (r.freedNow >= 0) {
@@ -1035,7 +1107,7 @@ export class Stage {
       this.world.addTrauma(0.25);
       sfx.moo();
       window.setTimeout(() => sfx.freed(), 250);
-      if (f) this.bubbles.say(f.obj, pick(LINES.freed), { ms: 3000, height: 0.95 });
+      if (f) this.bubbles.say(f.obj, this.line('freed'), { ms: 3000, height: 0.95 });
     }
     this.events.onChange(r.state.t);
     this.events.onTurn({ action, state: r.state, freedNow: r.freedNow, inGrass, nextToDanger });
@@ -1074,7 +1146,7 @@ export class Stage {
       sfx.munch();
       if (goat) {
         this.faceToward(goat, p);
-        this.bubbles.say(goat.obj, pick(LINES.goatMunch), { ms: 1300 });
+        this.bubbles.say(goat.obj, this.line('goatMunch'), { ms: 1300 });
       }
     });
     for (const p of eaten) {
@@ -1085,7 +1157,7 @@ export class Stage {
       if (goat) {
         this.faceToward(goat, p);
         this.lastGoat = goat.obj;
-        window.setTimeout(() => !this.disposed && this.bubbles.say(goat.obj, pick(LINES.goatBurp), { ms: 1600, chatter: true }), 260);
+        window.setTimeout(() => !this.disposed && this.bubbles.say(goat.obj, this.line('goatBurp'), { ms: 1600, chatter: true }), 260);
       }
       sfx.munch();
       if (obj) {
@@ -1156,7 +1228,7 @@ export class Stage {
     });
     this.world.addTrauma(0.4);
     sfx.bleat();
-    this.bubbles.say(goat, pick(LINES.goatPop), { ms: 1400, kind: 'shout', height: 1.0 });
+    this.bubbles.say(goat, this.line('goatPop'), { ms: 1400, kind: 'shout', height: 1.0 });
     const t0 = performance.now();
     const hop = () => {
       const k = clamp01((performance.now() - t0) / 420);
@@ -1200,7 +1272,7 @@ export class Stage {
     L.guards.forEach((g, i) => {
       const a = this.guards[i];
       if (a && g.flicker && lanternOn(g, prev.t) && !lanternOn(g, next.t) && Math.random() < 0.6) {
-        this.bubbles.say(a.obj, pick(LINES.flickerOff), { ms: 1500, chatter: true });
+        this.bubbles.say(a.obj, this.line('flickerOff'), { ms: 1500, chatter: true });
       }
     });
     // The sneeze build-up: sniff, then "Ah... ah..." (earshot shown), then ACHOO.
@@ -1212,13 +1284,13 @@ export class Stage {
       const left = every - (next.t % every);
       if (isSneezeTurn(L, next.t)) {
         sfx.sneeze();
-        this.bubbles.say(f.obj, pick(LINES.achoo), { ms: 1300, kind: 'shout', height: 0.95 });
+        this.bubbles.say(f.obj, this.line('achoo'), { ms: 1300, kind: 'shout', height: 0.95 });
         const nearest = L.guards.some((g) => manhattan(guardAt(g, next.t).pos, at) <= SNEEZE_RANGE + 1);
         if (!nearest && Math.random() < 0.5) this.bubbles.say(this.bessie.obj, 'Bless you. Quietly.', { ms: 1600, chatter: true });
       } else if (left === 1) {
-        this.bubbles.say(f.obj, pick(LINES.aboutToSneeze), { ms: 1500, height: 0.95 });
+        this.bubbles.say(f.obj, this.line('aboutToSneeze'), { ms: 1500, height: 0.95 });
       } else if (left === 2) {
-        this.bubbles.say(f.obj, pick(LINES.sniff), { ms: 1200, height: 0.95 });
+        this.bubbles.say(f.obj, this.line('sniff'), { ms: 1200, height: 0.95 });
       }
     }
   }
@@ -1494,18 +1566,18 @@ export class Stage {
         jump();
         window.setTimeout(() => {
           if (this.disposed) return;
-          const line = c.fake
-            ? LINES.caughtFake
+          const key: LineKey = c.fake
+            ? 'caughtFake'
             : kind === 'dog'
-              ? LINES.caughtDog
+              ? 'caughtDog'
               : kind === 'bump'
-                ? LINES.caughtBump
+                ? 'caughtBump'
                 : kind === 'sleeper'
-                  ? LINES.caughtSleeper
+                  ? 'caughtSleeper'
                   : kind === 'sneeze'
-                    ? LINES.caughtSneeze
-                    : LINES.caughtFarmer;
-          this.bubbles.say(guard.obj, pick(line), { ms: 3500, height: 1.15 });
+                    ? 'caughtSneeze'
+                    : 'caughtFarmer';
+          this.bubbles.say(guard.obj, this.line(key), { ms: 3500, height: 1.15 });
         }, 650);
       }
       // The Goat gloats.
@@ -1516,7 +1588,7 @@ export class Stage {
         window.setTimeout(() => {
           if (this.disposed) return;
           sfx.bleat();
-          this.bubbles.say(goat, pick(LINES.goatSmug), { ms: 3000, height: 1.0 });
+          this.bubbles.say(goat, this.line('goatSmug'), { ms: 3000, height: 1.0 });
         }, 1250);
       }
       // The card waits for the gag's punchline (the farmer's photo catches it mid-gag).
@@ -1530,7 +1602,7 @@ export class Stage {
       sfx.win();
       this.fx.confetti(this.bessie.obj.position);
       this.world.addTrauma(0.3);
-      this.bubbles.say(this.bessie.obj, pick(this.bellTaken ? LINES.bellWin : this.ride ? LINES[RIDE_LINES[this.ride.kind]] : LINES.win), { ms: 2500 });
+      this.bubbles.say(this.bessie.obj, this.bellTaken ? this.line('bellWin') : this.ride ? pick(LINES[RIDE_LINES[this.ride.kind]]) : this.line('win'), { ms: 2500 });
       if (this.ride) return this.getaway();
       const L = this.level;
       const [er, ec] = L.exit;
@@ -1610,7 +1682,7 @@ export class Stage {
   private onRide(local: THREE.Vector3): THREE.Vector3 {
     const r = this.ride;
     if (!r) return local.clone();
-    return local.clone().multiplyScalar(r.scale / 16).applyAxisAngle(UP_AXIS, r.heading).add(r.obj.position);
+    return local.clone().multiplyScalar(r.scale / 16).applyAxisAngle(UP_AXIS, r.obj.rotation.y).add(r.obj.position);
   }
 
   /** Everyone boards (Bessie first), the horn or whistle, and away it goes. */
@@ -1631,12 +1703,12 @@ export class Stage {
         window.setTimeout(() => {
           if (this.disposed) return;
           if (ufo) {
-            // step into the beam under the saucer, then float up into it
+            // step into the beam under the saucer, then float up and over onto its top deck
             const under = r.obj.position.clone().setY(TILE_TOP);
             this.moveActor(a, under, { hop: 0.25, dur: 380, face: r.heading });
             window.setTimeout(() => {
               if (this.disposed) return;
-              this.beaming.push({ a, t0: performance.now(), from: a.obj.position.clone() });
+              this.beaming.push({ a, t0: performance.now(), from: a.obj.position.clone(), local });
               sfx.beam();
             }, 400);
             return;
@@ -1739,22 +1811,31 @@ export class Stage {
       a.to.copy(at);
       a.dur = 0;
       a.hop = 0;
-      a.rotFrom = r.heading;
-      a.rotTo = r.heading;
+      a.rotFrom = r.obj.rotation.y;
+      a.rotTo = r.obj.rotation.y;
       a.rotWalk = null;
+      a.obj.rotation.y = r.obj.rotation.y;
     }
-    // beamed cows float up into the saucer, shrinking, and are gone
-    for (const b of this.beaming) {
-      const k = Math.min(1, (now - b.t0) / 900);
-      const top = r.obj.position.clone();
-      const at = b.from.clone().lerp(top, k * k);
+    // beamed cows float up through the beam, spinning, and land on the saucer's top deck to ride it away
+    for (let n = this.beaming.length - 1; n >= 0; n--) {
+      const b = this.beaming[n];
+      if (!b) continue;
+      const k = Math.min(1, (now - b.t0) / 1000);
+      const seat = this.onRide(b.local);
+      // straight up the beam first, then over the rim onto the deck
+      const up = b.from.clone().setY(seat.y + 0.6);
+      const at = k < 0.6 ? b.from.clone().lerp(up, k / 0.6) : up.lerp(seat, (k - 0.6) / 0.4);
       b.a.from.copy(at);
       b.a.to.copy(at);
       b.a.dur = 0;
       b.a.hop = 0;
-      b.a.obj.rotation.y += 0.15;
-      b.a.obj.scale.setScalar(b.a.baseScale * Math.max(0.01, 1 - k * 0.95));
-      b.a.obj.visible = k < 1;
+      b.a.obj.rotation.y += 0.15 * (1 - k);
+      b.a.obj.scale.setScalar(b.a.baseScale * (1 - 0.3 * k)); // a bit smaller, to fit on the deck
+      if (k >= 1) {
+        this.beaming.splice(n, 1);
+        this.riders.push({ a: b.a, local: b.local });
+        b.a.landAt = now; // a little squash as she lands
+      }
     }
   }
 
@@ -1835,7 +1916,7 @@ export class Stage {
     this.history.pop();
     this.moves.pop();
     sfx.undo();
-    if (Math.random() < 0.15) this.bubbles.say(this.bessie.obj, pick(LINES.undo), { ms: 1300, chatter: true });
+    if (Math.random() < 0.15) this.bubbles.say(this.bessie.obj, this.line('undo'), { ms: 1300, chatter: true });
     this.showState(this.history[this.history.length - 1]!, true);
     return true;
   }
@@ -1957,7 +2038,7 @@ export class Stage {
     sfx.bell();
     this.fx.sparkle(b.base);
     this.world.addTrauma(0.15);
-    this.bubbles.say(this.bessie.obj, pick(LINES.bell), { ms: 1600 });
+    this.bubbles.say(this.bessie.obj, this.line('bell'), { ms: 1600 });
     this.events.onBell?.(true);
   }
 

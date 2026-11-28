@@ -5,12 +5,14 @@
 // Nightly twist by weekday (UTC): Mon sleeping dog, Tue flickering lantern, Wed sneezy friend,
 // Thu scarecrow, Fri one of those four, Sat/Sun classic.
 // Each night teaches its twist on stage 1, tests it on stage 2, combines it with hiding on stage 3.
-// The farm grows through the night (Nov 24): stage 1 is a quick 7 x 9 warm-up, stage 2 a 9 x 11 farm,
-// stage 3 a big 11 x 13 finale with three guards. More grass, hay and longer routes come with the room.
+// Sundays end on a Big Farm: stage 3 is a 12 x 9 field with three guards (generated with its own
+// random stream, so every other level stays exactly the same).
 //
 // Usage: npx tsx tools/generate-levels.ts [--days 40] [--seed 7] [--tries 4000]
+//        npx tsx tools/generate-levels.ts --big-only   (only the Sunday Big Farms: patches the existing
+//        generated.json + schedule.json, every other level stays exactly as it is)
 // Output: src/shared/levels/generated.json (levels) + src/shared/levels/schedule.json (night -> ids)
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { LAUNCH_DATE_UTC } from '../src/shared/daily';
 import { levelStats, type LevelStats } from '../src/shared/levelStats';
@@ -27,14 +29,15 @@ const DAYS = arg('days', 40);
 const SEED = arg('seed', 7);
 const TRIES = arg('tries', 4000);
 
+const ROWS = 9;
+const COLS = 7;
 type Dims = { rows: number; cols: number };
-const NORMAL: Dims = { rows: 9, cols: 7 };
-/** Each stage's farm size. */
-const DIMS: Record<1 | 2 | 3, Dims> = { 1: NORMAL, 2: { rows: 11, cols: 9 }, 3: { rows: 13, cols: 11 } };
-/** Patrols that take ages to repeat make the solver's job (and the player's) much harder. */
-const MAX_PERIOD = 48;
-/** Give up on a candidate whose search grows past this (it would be too slow to verify on the server). */
-const SOLVE_CAP = 600_000;
+const NORMAL: Dims = { rows: ROWS, cols: COLS };
+const BIG: Dims = { rows: 12, cols: 9 };
+/** Big farms: skip candidates whose patrols take ages to repeat, or whose search grows too big to verify. */
+const BIG_MAX_PERIOD = 36;
+const BIG_SOLVE_CAP = 500_000;
+const BIG_ONLY = process.argv.includes('--big-only');
 
 function mulberry32(a: number) {
   return () => {
@@ -71,21 +74,32 @@ const SPECS: Record<Tier, Spec> = {
   2: {
     friends: 1,
     guards: 2,
-    par: [14, 24],
+    par: [12, 20],
     minGuardCost: 4,
-    maxRoutes: 800,
+    maxRoutes: 300,
     accept: (s) => s.grassCover >= 1,
     score: (s) => s.grassCover * 2 + s.guardCost - Math.log2(1 + s.optimalRoutes),
   },
   3: {
     friends: 2,
-    guards: 3,
-    par: [24, 42],
+    guards: 2,
+    par: [18, 30],
     minGuardCost: 5,
-    maxRoutes: 5000,
+    maxRoutes: 800,
     accept: (s) => s.lineCover >= 1,
     score: (s) => s.lineCover * 3 + s.grassCover + s.guardCost - Math.log2(1 + s.optimalRoutes),
   },
+};
+
+/** Sunday's stage 3: twice the field, three guards, the whole herd has to hide along the way. */
+const BIG_SPEC: Spec = {
+  friends: 2,
+  guards: 3,
+  par: [24, 40],
+  minGuardCost: 5,
+  maxRoutes: 2000,
+  accept: (s) => s.lineCover >= 1 && s.grassCover >= 2,
+  score: (s) => s.lineCover * 3 + s.grassCover + s.guardCost - Math.log2(1 + s.optimalRoutes),
 };
 
 const FRIENDS = [
@@ -131,15 +145,14 @@ function generateMap(
 ): { map: string[]; guards: GuardDef[]; extra: Partial<LevelDef> } | null {
   const ROWS = dims.rows;
   const COLS = dims.cols;
-  const area = (ROWS * COLS) / 63; // compared with the 7 x 9 warm-up
-  const big = area > 1.5;
+  const big = ROWS > NORMAL.rows;
   const g: string[][] = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'));
   const pickInt = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
   const exitC = pickInt(1, COLS - 2);
   for (let c = 0; c < COLS; c++) g[0]![c] = c === exitC ? 'E' : rnd() < 0.4 ? 'H' : '#';
   const startC = pickInt(1, COLS - 2);
   g[ROWS - 1]![startC] = 'S';
-  const patches = Math.round(pickInt(3, 5) * area);
+  const patches = pickInt(3, 5) + (big ? pickInt(2, 3) : 0);
   for (let p = 0; p < patches; p++) {
     let r = pickInt(1, ROWS - 2);
     let c = pickInt(0, COLS - 1);
@@ -150,7 +163,7 @@ function generateMap(
       else r = Math.min(ROWS - 2, Math.max(1, r + (rnd() < 0.5 ? -1 : 1)));
     }
   }
-  const hay = Math.round(pickInt(2, 5) * area);
+  const hay = pickInt(2, 5) + (big ? pickInt(1, 3) : 0);
   for (let h = 0; h < hay; h++) {
     const r = pickInt(2, ROWS - 2);
     const c = pickInt(0, COLS - 1);
@@ -170,7 +183,7 @@ function generateMap(
     [[0, 1], [0, -1], [1, 0], [-1, 0], [0, 0]].some(([dr, dc]) => g[r + dr!]?.[c + dc!] === ch);
   // Twist props are placed before guards so patrols route around them.
   if (twist === 'sleeper') {
-    const n = (spec.friends > 1 ? pickInt(1, 2) : 1) + (big ? 1 : 0);
+    const n = spec.friends > 1 ? pickInt(1, 2) : 1;
     for (let k = 0, t = 0; k < n && t < 40; t++) {
       const r = pickInt(3, ROWS - 3);
       const baseC = rnd() < 0.5 ? startC : exitC;
@@ -186,7 +199,7 @@ function generateMap(
   for (let k = 0; k < spec.guards; k++) {
     for (let t = 0; t < 40; t++) {
       const horizontal = rnd() < 0.6;
-      const len = pickInt(3, horizontal ? Math.min(COLS, 8) : Math.min(ROWS - 4, 7));
+      const len = pickInt(3, horizontal ? COLS : Math.min(ROWS - 4, 7));
       const r0 = pickInt(1, ROWS - 2);
       const c0 = pickInt(0, COLS - 1);
       const path: RC[] = [];
@@ -293,9 +306,8 @@ function twistImpact(def: LevelDef, L: Level, stats: Pick<LevelStats, 'par' | 'r
 
 type Candidate = { def: LevelDef; stats: LevelStats; score: number; impact: number };
 
-function generateTier(tier: Tier, twist: Twist, want: number, rnd: () => number): Candidate[] {
-  const spec = SPECS[tier];
-  const dims = DIMS[tier];
+function generateTier(tier: Tier, twist: Twist, want: number, rnd: () => number, dims: Dims = NORMAL, specIn?: Spec): Candidate[] {
+  const spec = specIn ?? SPECS[tier];
   const out: Candidate[] = [];
   const seenMaps = new Set<string>();
   let tries = 0;
@@ -317,10 +329,11 @@ function generateTier(tier: Tier, twist: Twist, want: number, rnd: () => number)
     };
     const L = makeLevel(def);
     if (L.pens.length !== spec.friends) continue;
-    if (levelPeriod(L) > MAX_PERIOD) continue;
+    const big = dims.rows > NORMAL.rows;
+    if (big && levelPeriod(L) > BIG_MAX_PERIOD) continue;
     const startKey = `${L.start[0]},${L.start[1]}`;
     if (litTiles(L, 0).has(startKey) || litTiles(L, 1).has(startKey) || wakeTiles(L).has(startKey)) continue;
-    const quick = solve(L, SOLVE_CAP);
+    const quick = big ? solve(L, BIG_SOLVE_CAP) : solve(L);
     if (!quick || quick.moves.length < spec.par[0] || quick.moves.length > spec.par[1]) continue;
     if (twist !== 'none') {
       const pre = twistImpact(def, L, { par: quick.moves.length, route: quick.moves }, twist);
@@ -339,7 +352,7 @@ function generateTier(tier: Tier, twist: Twist, want: number, rnd: () => number)
       if (tier === 3 && stats.lineCover < 1 && stats.grassCover < 2) continue;
     }
     out.push({ def, stats, impact, score: spec.score(stats) + impact * 2 });
-    process.stdout.write(`\r  ${twist.padEnd(9)} tier ${tier}: ${out.length}/${want * 2} kept after ${tries} tries   `);
+    process.stdout.write(`\r  ${specIn ? 'big' : twist.padEnd(9)} tier ${tier}: ${out.length}/${want * 2} kept after ${tries} tries   `);
   }
   process.stdout.write('\n');
   return out.sort((a, b) => b.score - a.score).slice(0, want);
@@ -350,6 +363,44 @@ const firstNight = 2; // night 1 is the hand-made prototype night
 const nights = Array.from({ length: DAYS }, (_, i) => firstNight + i);
 const twists = nights.map((n) => twistForNight(n, rnd));
 console.log(`Generating ${DAYS} nights (seed ${SEED}): ${twists.join(', ')}`);
+
+const dir = (f: string) => fileURLToPath(new URL(`../src/shared/levels/${f}`, import.meta.url));
+const json = (v: unknown) => JSON.stringify(v, null, 2).replace(/\[\s+(-?\d+),\s+(-?\d+)\s+\]/g, '[$1, $2]') + '\n';
+const isSunday = (night: number) => new Date(LAUNCH_DATE_UTC + (night - 1) * DAY_MS).getUTCDay() === 0;
+const isLevel = (l: unknown): l is LevelDef => typeof l === 'object' && l !== null && 'id' in l && 'map' in l;
+
+if (BIG_ONLY) {
+  // Only the Sunday Big Farms: generate them and swap them in as those nights' stage 3.
+  const readJson = (f: string): unknown => JSON.parse(readFileSync(dir(f), 'utf8'));
+  const existing = readJson('generated.json');
+  const sched = readJson('schedule.json');
+  if (!Array.isArray(existing) || !Array.isArray(sched)) throw new Error('bad level files');
+  const levelsNow: LevelDef[] = existing.filter(isLevel).filter((l) => !l.id.endsWith('-big'));
+  const nightsSched = sched.map((ids) => (Array.isArray(ids) ? ids.map(String) : []));
+  // (a re-run puts each Sunday's original stage 3 back first)
+  nightsSched.forEach((ids) => {
+    if (ids[2]?.endsWith('-big')) ids[2] = ids[2].replace(/-big$/, '');
+  });
+  const sundayIdx = nightsSched.map((_, i) => i).filter((i) => i > 0 && isSunday(i + 1));
+  console.log(`Big Farms for ${sundayIdx.length} Sundays: nights ${sundayIdx.map((i) => i + 1).join(', ')}`);
+  const bigs = generateTier(3, 'none', sundayIdx.length, mulberry32(SEED + 1000), BIG, BIG_SPEC);
+  const BIG_NAMES = ['The Big Farm', 'Wide Open Spaces', 'The Whole Ranch', 'Long Way Round', 'Acres and Acres', 'The Grand Tour'];
+  sundayIdx.forEach((i, k) => {
+    const c = bigs[k];
+    const ids = nightsSched[i];
+    if (!c || !ids) return;
+    const old = levelsNow.find((l) => l.id === ids[2]);
+    const id = `${ids[2]}-big`;
+    const friends = old && old.friends.length === c.def.friends.length ? old.friends : c.def.friends.map((_, f) => FRIENDS[(i * 3 + f) % FRIENDS.length]!);
+    levelsNow.push({ ...c.def, id, name: BIG_NAMES[k % BIG_NAMES.length]!, friends, par: c.stats.par });
+    ids[2] = id;
+    console.log(`${id} par ${c.stats.par}  guards+${c.stats.guardCost}  routes ${c.stats.optimalRoutes}  grass ${c.stats.grassCover}  line ${c.stats.lineCover}`);
+  });
+  writeFileSync(dir('generated.json'), json(levelsNow));
+  writeFileSync(dir('schedule.json'), json(nightsSched));
+  console.log(`Big Farms: ${Math.min(bigs.length, sundayIdx.length)} of ${sundayIdx.length} Sundays filled.`);
+  process.exit(0);
+}
 
 // Pools per (twist, tier), sized to how many nights use that twist.
 const pools = new Map<string, Candidate[]>();
@@ -365,6 +416,9 @@ for (const tw of new Set(twists)) {
   }
 }
 
+// Sunday Big Farms, from their own random stream (so adding them changes nothing else).
+const sundays = nights.filter(isSunday).length;
+const bigPool = generateTier(3, 'none', sundays, mulberry32(SEED + 1000), BIG, BIG_SPEC);
 
 const levels: LevelDef[] = [];
 const schedule: string[][] = [];
@@ -384,7 +438,9 @@ nights.forEach((night, d) => {
   const tw = twists[d]!;
   const ids: string[] = [];
   for (const tier of [1, 2, 3] as const) {
-    const c = pools.get(`${tw}:${tier}`)?.shift() ?? pools.get(`none:${tier}`)?.shift();
+    const normal = pools.get(`${tw}:${tier}`)?.shift() ?? pools.get(`none:${tier}`)?.shift();
+    // Still take the normal candidate above, so the other nights' levels don't shift.
+    const c = tier === 3 && isSunday(night) ? (bigPool.shift() ?? normal) : normal;
     if (!c) {
       missing++;
       continue;
@@ -405,8 +461,6 @@ nights.forEach((night, d) => {
 });
 if (missing) console.warn(`${missing} stage slots could not be filled; raise --tries.`);
 
-const dir = (f: string) => fileURLToPath(new URL(`../src/shared/levels/${f}`, import.meta.url));
-const json = (v: unknown) => JSON.stringify(v, null, 2).replace(/\[\s+(-?\d+),\s+(-?\d+)\s+\]/g, '[$1, $2]') + '\n';
 writeFileSync(dir('generated.json'), json(levels));
 writeFileSync(dir('schedule.json'), json([['proto-1', 'proto-2', 'proto-3'], ...schedule]));
 console.log(`Wrote ${levels.length} levels and ${schedule.length + 1} nights.`);

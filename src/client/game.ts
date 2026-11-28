@@ -66,10 +66,12 @@ const GOAT_HINTS = [
   'The Goat is hungry. Hay you drop next to him is gone in 2 turns.',
 ];
 /** A Big Farm (Sunday's stage 3): bigger than the usual 9 x 7 field. */
-const isBig = (l: LevelDef | undefined) => (l?.map.length ?? 0) > 13;
+const isBig = (l: LevelDef | undefined) => (l?.map.length ?? 0) > 9;
 const twistOf = (l: LevelDef | undefined) => (l?.twist && l.twist !== 'none' ? TWISTS[l.twist] : null);
 
 const ONBOARD_KEY = 'mq:onboarded';
+/** Set once the player has seen the rules card before their first stage. */
+const HOWTO_KEY = 'mq:howto';
 const storage = {
   get(k: string): string | null {
     try {
@@ -377,17 +379,28 @@ function showStart() {
       </div>
       <p class="home-links">
         ${allDone ? `<button class="home-link" id="results">See tonight's results</button>` : ''}
+        <button class="home-link home-howto-link" id="howto">How to play</button>
         <button class="home-link home-farms-link" id="farms">Player farms · build your own</button>
         ${offline ? "<span class=\"home-off\">Playing offline: scores won't be saved.</span>" : ''}
       </p>
     </section>
     <nav class="home-corner left" aria-label="Shop and scene">${shopIcon('shop-btn-c')}${sceneIcon('scene-btn-c')}</nav>
-    <nav class="home-corner right" aria-label="Player farms">
+    <nav class="home-corner right" aria-label="How to play and player farms">
+      <button class="home-icon" id="howto-c" aria-label="How to play">${HELP_ICON}<span>Rules</span></button>
       <button class="home-icon" id="farms-c" aria-label="Player farms and the farm builder">${HAMMER_ICON}<span>Farms</span></button>
     </nav>`;
   menu.classList.remove('hidden');
   menu.querySelector<HTMLButtonElement>('#go')?.focus({ preventScroll: true });
-  on(menu, '#go', () => startStage(next));
+  on(menu, '#go', () => {
+    // A brand-new player sees the three rules in pictures first (once).
+    if (next === 0 && onboarding() && storage.get(HOWTO_KEY) !== '1') {
+      showHowto(true, () => {
+        storage.set(HOWTO_KEY, '1');
+        startStage(next);
+      });
+    } else startStage(next);
+  });
+  for (const id of ['#howto', '#howto-c']) on(menu, id, () => showHowto(false, home));
   on(menu, '#results', () => void showDayCard());
   for (const id of ['#shop-btn', '#shop-btn-c']) on(menu, id, openShop);
   for (const id of ['#scene-btn', '#scene-btn-c']) on(menu, id, () => showScenePicker(init.place));
@@ -403,6 +416,79 @@ function showStart() {
 
 const HAMMER_ICON =
   '<svg class="mk-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="5.2" y="4" width="1.6" height="7.5" rx="0.5" fill="#a0703f"/><rect x="2" y="1.2" width="8" height="3.2" rx="0.6" fill="#8d939b" stroke="#5c6168" stroke-width="0.5"/></svg>';
+
+/** A little wooden sign with a question mark (the "Rules" corner button). */
+const HELP_ICON =
+  '<svg class="mk-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="5.3" y="8.5" width="1.4" height="3.3" fill="#7a5634"/><rect x="0.8" y="0.8" width="10.4" height="8" rx="0.7" fill="#a0703f" stroke="#5c3d1f" stroke-width="0.6"/><text x="6" y="7.4" text-anchor="middle" font-family="Ultra, Georgia, serif" font-size="7.2" fill="#f3e6c8">?</text></svg>';
+
+// The three rules as little blocky pictures (same pixel style as the bell): a friend walking out of her
+// pen, the farmer's solid and striped light, the open gate with the trail out.
+const HT_PEN = `<svg class="ht-ico" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+  <g fill="#8a5a2b"><rect x="0" y="4" width="1" height="10"/><rect x="3" y="4" width="1" height="10"/><rect x="0" y="6" width="4" height="1"/><rect x="0" y="10" width="4" height="1"/></g>
+  <g fill="#b07a3e"><rect x="4" y="3" width="1" height="5"/><rect x="5" y="4" width="2" height="1"/><rect x="5" y="6" width="2" height="1"/></g>
+  <g stroke="#2b2117" stroke-width="0.5"><rect x="6" y="7" width="7" height="4" fill="#f6f1e6"/><rect x="12" y="5" width="3" height="4" fill="#f6f1e6"/><rect x="14" y="7" width="2" height="2" fill="#e9a7a0"/>
+  <rect x="6.5" y="11" width="1" height="3" fill="#f6f1e6"/><rect x="11" y="11" width="1" height="3" fill="#f6f1e6"/></g>
+  <rect x="8" y="7" width="3" height="2" fill="#2b2117"/><rect x="12" y="4" width="1" height="1" fill="#2b2117"/><rect x="13" y="6" width="1" height="1" fill="#2b2117"/>
+  <g fill="#c9a46a"><rect x="0" y="14" width="16" height="1"/></g>
+</svg>`;
+const HT_LIGHT = `<svg class="ht-ico" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+  <defs><pattern id="ht-stripe" width="2" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1" height="2" fill="#f6b94a"/></pattern></defs>
+  <rect x="5" y="5" width="5" height="5" fill="#f6b94a" stroke="#9a6516" stroke-width="0.5"/>
+  <rect x="10.5" y="5" width="5" height="5" fill="url(#ht-stripe)" stroke="#9a6516" stroke-width="0.5"/>
+  <rect x="1" y="2" width="3" height="1" fill="#4b321e"/><rect x="1.5" y="1" width="2" height="1" fill="#4b321e"/>
+  <rect x="1.5" y="3" width="2" height="2" fill="#e3b58c"/><rect x="1" y="5" width="3" height="5" fill="#3d6fa8"/>
+  <rect x="1" y="10" width="1" height="3" fill="#4b321e"/><rect x="3" y="10" width="1" height="3" fill="#4b321e"/>
+  <rect x="4" y="6" width="1" height="2" fill="#f6b94a" stroke="#9a6516" stroke-width="0.4"/>
+  <g fill="#4f9a52"><rect x="6" y="12" width="1" height="3"/><rect x="7.5" y="11" width="1" height="4"/><rect x="9" y="12.5" width="1" height="2.5"/><rect x="11" y="11.5" width="1" height="3.5"/><rect x="12.5" y="12.5" width="1" height="2.5"/><rect x="14" y="11" width="1" height="4"/></g>
+</svg>`;
+const HT_GATE = `<svg class="ht-ico" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+  <rect x="5.5" y="0" width="5" height="16" fill="#c9a46a"/>
+  <g fill="#8a5a2b"><rect x="0" y="6" width="5" height="1"/><rect x="0" y="9" width="5" height="1"/><rect x="1" y="5" width="1" height="6"/><rect x="11" y="6" width="5" height="1"/><rect x="11" y="9" width="5" height="1"/><rect x="14" y="5" width="1" height="6"/></g>
+  <g fill="#5c3d1f"><rect x="4" y="3.5" width="1.5" height="8"/><rect x="10.5" y="3.5" width="1.5" height="8"/></g>
+  <path d="M12 3.5 15.5 7v1.4L12 4.9Z M12 6.5 15.5 10v1.4L12 7.9Z M14.6 6.1h0.9v5.3h-0.9Z" fill="#e0b070" shape-rendering="auto"/>
+  <g fill="#7a5634"><rect x="6.5" y="12.5" width="1" height="1.5"/><rect x="8.5" y="12.5" width="1" height="1.5"/><rect x="6.5" y="7.5" width="1" height="1.5"/><rect x="8.5" y="7.5" width="1" height="1.5"/><rect x="6.5" y="2.5" width="1" height="1.5"/><rect x="8.5" y="2.5" width="1" height="1.5"/></g>
+</svg>`;
+
+/** A crescent moon: one night. */
+const MOON_ICON =
+  '<svg class="mk-ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M8 1.1A5 5 0 1 0 10.9 8.3 4 4 0 0 1 8 1.1Z" fill="#f3e3a0" stroke="#8a6a1e" stroke-width="0.7" stroke-linejoin="round"/></svg>';
+/** A tiny pair of goat horns: the twists (the Goat is the first one most players meet). */
+const TWIST_ICON =
+  '<svg class="mk-ico" viewBox="0 0 12 12" aria-hidden="true"><path d="M5 7C3 6 1.5 4 2 1.5 3 3 4.2 4 5.6 5.4M7 7c2-1 3.5-3 3-5.5C9 3 7.8 4 6.4 5.4" fill="none" stroke="#8d7b62" stroke-width="1.5" stroke-linecap="round"/><rect x="4" y="6.4" width="4" height="4.6" rx="1.4" fill="#e9e1cf" stroke="#5d4b36" stroke-width="0.6"/></svg>';
+
+/** The three rules: shown before a new player's first stage, and any time from "How to play". */
+function showHowto(first: boolean, done: () => void) {
+  unlockAudio();
+  if (!first) sfx.tap();
+  const extras = first
+    ? ''
+    : `<ul class="howto-more">
+        <li><span class="hm-ico">${MOON_ICON}</span><p><b>Every night:</b> three new stages, the same for everyone. Finish at or under par for three stars.</p></li>
+        <li><span class="hm-ico">${BELL_ICON}</span><p><b>Golden cowbell:</b> hidden on one stage. Take it and still get out. Bells cover a night you miss, so your streak lives on.</p></li>
+        <li><span class="hm-ico">${CLOVER_ICON}</span><p><b>Clover:</b> earned for every stage you clear. Spend it in the Shop on styles for Bessie.</p></li>
+        <li><span class="hm-ico">${TWIST_ICON}</span><p><b>Twists:</b> most nights change one rule (it's on the menu). Sundays end on the Big Farm.</p></li>
+        <li><span class="hm-ico">${HAMMER_ICON}</span><p><b>Player farms:</b> build your own farm and challenge everyone else.</p></li>
+      </ul>`;
+  showCard(
+    `<div class="howto-card">
+      <h2>${first ? 'Tonight’s job' : 'How to play'}</h2>
+      <ol class="howto">
+        <li>${HT_PEN}<p><b>Free your friends</b>Walk into a pen. She follows you.</p></li>
+        <li>${HT_LIGHT}<p><b>Stay out of the light</b>Solid: where he looks now. Striped: where he looks next. ${esc(HIDE_NAME[placeNow()])} hides you.</p></li>
+        <li>${HT_GATE}<p><b>Then out the gate</b>It opens once everyone is out.</p></li>
+      </ol>
+      <p class="fine howto-fine">Every time you move, he moves. Caught? Undo is free.</p>
+      ${extras}
+      <button class="btn primary big" id="howto-go">${first ? 'Let’s go' : 'Got it'}</button>
+    </div>`,
+    (root) => {
+      // big screens: one wide card, the three rules side by side (no scrolling)
+      root.classList.add('wide', 'howto-wide');
+      if (first) root.classList.add('slim');
+      on(root, '#howto-go', done);
+    }
+  );
+}
 
 /** Home menu layout: the farm framed between the title and the menu, with the same small gap on both sides. */
 function layoutHome(): void {
@@ -578,18 +664,65 @@ function turnHints(t: TurnInfo, def: LevelDef) {
     if (t.nextToDanger && t.state.t >= 2) {
       return hintOnce('wait', touch ? 'Let him pass first. Tap Wait.' : 'Let him pass first. Press Space to wait.');
     }
-    if (t.inGrass) return hintOnce('grass', 'Tall grass hides you, even in the light.');
+    if (t.inGrass) return hintOnce('grass', `${HIDE_NAME[placeNow()]} hides you, even in the light.`);
   }
 }
 
+/** Where we are right now (the place being played, or shown behind the menu). */
+const placeNow = (): Place => solo?.place ?? scenePlace(init.place);
+/** What hides you, in each place. */
+const HIDE_NAME: Record<Place, string> = { farm: 'Tall grass', desert: 'Sagebrush', moon: 'Moon moss', sea: 'Seaweed' };
+
 /** What the farmer wrote on a night you ran the par route: nothing happened, as far as he knows. */
-const SLEPT_THROUGH = [
-  'Saw nothing. Slept great.',
-  'Quiet night. Counted zero cows. Lovely.',
-  'Gate was open this morning. Probably the wind.',
-  'Heard a bell around midnight. Must have dreamed it.',
-];
-const sleptThrough = (n: number): string => SLEPT_THROUGH[n % SLEPT_THROUGH.length] ?? 'Saw nothing. Slept great.';
+const SLEPT_THROUGH: Record<Place, readonly string[]> = {
+  farm: [
+    'Saw nothing. Slept great.',
+    'Quiet night. Counted zero cows. Lovely.',
+    'Gate was open this morning. Probably the wind.',
+    'Heard a bell around midnight. Must have dreamed it.',
+  ],
+  desert: [
+    'Saw nothing. Only tumbleweeds.',
+    'Quiet night in town. Counted zero cattle. Lovely.',
+    'Gate was open this morning. Probably the wind. There is a lot of wind out here.',
+    'Heard a bell around midnight. Thought it was the saloon.',
+  ],
+  moon: [
+    'Saw nothing. Space is very quiet.',
+    'Counted zero cows. Counted a lot of stars.',
+    'Hoofprints by the gate this morning. Must be mine. Wait.',
+    'Heard a bell around midnight. In a vacuum. Impossible.',
+  ],
+  sea: [
+    'Saw nothing. Just waves.',
+    'Calm tide. Counted zero cows. Lovely.',
+    'Gate was open this morning. Probably a crab.',
+    'Heard a bell around midnight. Probably a buoy.',
+  ],
+};
+const sleptThrough = (n: number): string => {
+  const lines = SLEPT_THROUGH[placeNow()];
+  return lines[n % lines.length] ?? 'Saw nothing. Slept great.';
+};
+/** How he found the cow, in each place's words (the rest of LOG_FOUND is the same everywhere). */
+const PLACE_FOUND: Record<Place, Partial<Record<'farmer' | 'follower' | 'dog', readonly string[]>>> = {
+  farm: {},
+  desert: {
+    farmer: ['Spotted a cow in my lantern light, bold as a bandit.', 'Cow on Main Street. At night. On tiptoe.'],
+    follower: ['Saw a whole cattle drive sneaking past the saloon.', 'Counted the cattle twice. Got a different number.'],
+    dog: ['Rex barked at a cactus. It was a cow.', 'Rex found a cow behind the saloon. Good boy, Rex.'],
+  },
+  moon: {
+    farmer: ['Spotted a cow from my saucer. On the Moon.', 'Cow on the moon dust. Leaving hoofprints. Bold.'],
+    follower: ['Saw a whole line of cows hopping in low gravity.', 'Counted the space cows twice. Got a different number.'],
+    dog: ['Rex barked at the moon moss. It was a cow.', 'Rex found a cow. In space. Good boy, Rex.'],
+  },
+  sea: {
+    farmer: ['Spotted a cow swimming past my boat.', 'Cow in the water. At night. Doing the backstroke.'],
+    follower: ['Saw a whole line of cows swimming in a row, like ducks.', 'Counted the swimming cows twice. Got a different number.'],
+    dog: ['Rex barked at the seaweed. It was a cow.', 'Rex swam after a cow. Good boy, Rex.'],
+  },
+};
 
 /** The farmer's log is two parts: how the cow got found, then what he saw her do (the gag that played). */
 const LOG_FOUND = {
@@ -640,7 +773,7 @@ function showCaught(c: Caught) {
     : c.goat
     ? LOG_FOUND.goat
     : c.by === 'dog'
-      ? LOG_FOUND.dog
+      ? (PLACE_FOUND[placeNow()].dog ?? LOG_FOUND.dog)
       : c.by === 'bump'
         ? LOG_FOUND.bump
         : c.by === 'sleeper'
@@ -648,8 +781,8 @@ function showCaught(c: Caught) {
           : c.by === 'sneeze'
             ? LOG_FOUND.sneeze
             : c.cow > 0
-              ? LOG_FOUND.follower
-              : LOG_FOUND.farmer;
+              ? (PLACE_FOUND[placeNow()].follower ?? LOG_FOUND.follower)
+              : (PLACE_FOUND[placeNow()].farmer ?? LOG_FOUND.farmer);
   const gag = stage?.caughtGag ?? null;
   const saw = gag ? LOG_GAG[gag] : LOG_PLAIN;
   const moves = stage?.moveCount ?? 0;

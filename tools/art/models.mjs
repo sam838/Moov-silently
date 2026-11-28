@@ -12,6 +12,10 @@ import { styleModels } from './style.mjs';
 import { propModels } from './props.mjs';
 import { farm2Models } from './farm2.mjs';
 import { westernModels } from './western.mjs';
+import { harborModels } from './harbor.mjs';
+import { coastModels } from './coast.mjs';
+import { moonbaseModels } from './moonbase.mjs';
+import { moonfilmModels } from './moonfilm.mjs';
 
 const repo = process.argv[2];
 const preview = path.join(path.dirname(fileURLToPath(import.meta.url)), 'tex');
@@ -388,7 +392,7 @@ const goldbell = {
   ])],
 };
 
-const all = [hay, goathorns, fence, gate, pen, tree, barn, cow, farmer, dog, goat, scarecrow, goldbell, ...mapModels, ...desertModels, ...moonModels, ...seaModels, ...styleModels, ...propModels, ...farm2Models, ...westernModels];
+const all = [hay, goathorns, fence, gate, pen, tree, barn, cow, farmer, dog, goat, scarecrow, goldbell, ...mapModels, ...desertModels, ...moonModels, ...seaModels, ...styleModels, ...propModels, ...farm2Models, ...westernModels, ...harborModels, ...coastModels, ...moonbaseModels, ...moonfilmModels];
 // node models.mjs <repo> [name,name,...]: build only those (so models hand-edited in Blockbench are never overwritten).
 const only = process.argv[3] ? new Set(process.argv[3].split(',')) : null;
 for (const m of all) {

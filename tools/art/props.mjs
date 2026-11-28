@@ -5,6 +5,22 @@
 // Things that float at sea are authored with the waterline at y = 0.
 import { c, g, hex } from './bb.mjs';
 
+
+/**
+ * A round wheel in blocks, the way pixel art draws a circle: a big square in the middle (it carries the
+ * hub), plus a tall and a wide bar that round off its corners, so the side view is an octagon. No turned
+ * blocks (those read as gears). The bars sit a hair inside, so the hub painted on the square is on top.
+ */
+const roundWheel = (name, [x, y, z], [w, h, d], paint) => {
+  const cy = y + h / 2;
+  const cz = z + d / 2;
+  return [
+    c(`${name}_0`, [x, cy - h * 0.42, cz - d * 0.42], [w, h * 0.84, d * 0.84], paint),
+    c(`${name}_1`, [x + 0.08, y, cz - d * 0.28], [w - 0.16, h, d * 0.56], paint),
+    c(`${name}_2`, [x + 0.08, cy - h * 0.28, z], [w - 0.16, h * 0.56, d], paint),
+  ];
+};
+
 const H = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, hex(v)]));
 
 // ---------------- farm ----------------
@@ -18,8 +34,8 @@ const tyre = (p) => {
 const tractor = {
   name: 'tractor', seed: 601,
   root: [
-    c('wheel_bl', [-6, 0, 1], [2.5, 8, 8], tyre), c('wheel_br', [3.5, 0, 1], [2.5, 8, 8], tyre),
-    c('wheel_fl', [-5, 0, -9], [2, 4.5, 4.5], tyre), c('wheel_fr', [3, 0, -9], [2, 4.5, 4.5], tyre),
+    ...roundWheel('wheel_bl', [-6, 0, 1], [2.5, 8, 8], tyre), ...roundWheel('wheel_br', [3.5, 0, 1], [2.5, 8, 8], tyre),
+    ...roundWheel('wheel_fl', [-5, 0, -9], [2, 4.5, 4.5], tyre), ...roundWheel('wheel_fr', [3, 0, -9], [2, 4.5, 4.5], tyre),
     c('chassis', [-3, 3, -9], [6, 3, 15], redBody),
     c('hood', [-2.5, 6, -9.5], [5, 3.5, 8], (p) => { redBody(p); if (p.f === 'north') { p.rect(1, 1, p.w - 2, 2, TR.redDark); p.set(1, 0, TR.lamp); p.set(p.w - 2, 0, TR.lamp); } }),
     c('fender_l', [-6.25, 8, 0.5], [3, 1, 9], redBody), c('fender_r', [3.25, 8, 0.5], [3, 1, 9], redBody),
@@ -114,14 +130,14 @@ const barrel = {
 
 const WG = H({ wood: '#7a5130', woodDark: '#573820', woodLit: '#96683f', canvas: '#efe6d2', canvasDark: '#cfc3a8', rib: '#8a7a5c', tyre: '#3a2a1c', spoke: '#96683f' });
 const wagonWheel = (name, x, z) =>
-  c(name, [x, 0, z], [1, 6, 6], (p) => {
+  roundWheel(name, [x, 0, z], [1, 6, 6], (p) => {
     p.fill(WG.tyre);
     if (p.f === 'east' || p.f === 'west') { p.rect(1, 1, p.w - 2, p.h - 2, WG.woodDark); const m = Math.floor(p.w / 2); p.col(m, WG.spoke); p.row(Math.floor(p.h / 2), WG.spoke); p.set(m, Math.floor(p.h / 2), WG.tyre); }
   });
 const wagon = {
   name: 'wagon', seed: 613,
   root: [
-    wagonWheel('wh_fl', -5, -9), wagonWheel('wh_fr', 4, -9), wagonWheel('wh_bl', -5, 3), wagonWheel('wh_br', 4, 3),
+    ...wagonWheel('wh_fl', -5, -9), ...wagonWheel('wh_fr', 4, -9), ...wagonWheel('wh_bl', -5, 3), ...wagonWheel('wh_br', 4, 3),
     c('bed', [-4, 3, -10], [8, 3, 16], (p) => p.grain(WG.wood, WG.woodDark, WG.woodLit)),
     c('cover', [-4.5, 6, -9], [9, 6, 14], (p) => {
       p.fill(WG.canvas);
@@ -255,13 +271,11 @@ const TK = H({
 });
 const paintBody = (p) => { p.fill(TK.paint); p.bevel(TK.paintLit, TK.paintDark); p.noise([TK.rust], 0.025); };
 const truckWheel = (name, x, z) =>
-  g(name, [x + 1, 3, z], [
-    c(`${name}_tyre`, [x, 0, z - 3], [2, 6, 6], (p) => {
-      p.fill(TK.tyre);
-      if (p.f === 'east' || p.f === 'west') { p.rect(2, 2, p.w - 4, p.h - 4, TK.hub); p.set(Math.floor(p.w / 2), Math.floor(p.h / 2), TK.chromeDark); }
-      else for (let y = 0; y < p.h; y += 2) p.row(y, TK.tyreLit, 0.7);
-    }),
-  ]);
+  g(name, [x + 1, 3, z], roundWheel(`${name}_tyre`, [x, 0, z - 3], [2, 6, 6], (p) => {
+    p.fill(TK.tyre);
+    if (p.f === 'east' || p.f === 'west') { p.rect(3, 3, p.w - 6, p.h - 6, TK.hub); p.set(Math.floor(p.w / 2), Math.floor(p.h / 2), TK.chromeDark); }
+    else for (let y = 0; y < p.h; y += 2) p.row(y, TK.tyreLit, 0.7);
+  }));
 const truck = {
   name: 'truck', seed: 640,
   root: [

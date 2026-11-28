@@ -1,0 +1,484 @@
+{
+ "meta": {
+  "format_version": "4.10",
+  "model_format": "free",
+  "box_uv": false
+ },
+ "name": "speedboat",
+ "model_identifier": "speedboat",
+ "visible_box": [
+  1,
+  1,
+  0
+ ],
+ "variable_placeholders": "",
+ "variable_placeholder_buttons": [],
+ "timeline_setups": [],
+ "unhandled_root_fields": {},
+ "resolution": {
+  "width": 128,
+  "height": 128
+ },
+ "elements": [
+  {
+   "name": "hull",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -4,
+    -1.5,
+    -10
+   ],
+   "to": [
+    4,
+    2.5,
+    10
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0,
+    0.5,
+    0
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      40,
+      40,
+      56,
+      48
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      52,
+      0,
+      92,
+      8
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      56,
+      40,
+      72,
+      48
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      0,
+      40,
+      40,
+      48
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      0,
+      0,
+      16,
+      40
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      16,
+      0,
+      32,
+      40
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "38f9a34a-2a3f-462a-80d6-6feb8c048b21"
+  },
+  {
+   "name": "bow",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -2.5,
+    -1,
+    10
+   ],
+   "to": [
+    2.5,
+    2,
+    13
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0,
+    0.5,
+    11.5
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      96,
+      40,
+      106,
+      46
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      10,
+      48,
+      16,
+      54
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      106,
+      40,
+      116,
+      46
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      16,
+      48,
+      22,
+      54
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      116,
+      40,
+      126,
+      46
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      0,
+      48,
+      10,
+      54
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "f7b00654-9ecb-4512-8a7b-421f936a6aaa"
+  },
+  {
+   "name": "screen",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -3.5,
+    2.5,
+    2
+   ],
+   "to": [
+    3.5,
+    5,
+    2.4
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "rotation": [
+    -25,
+    0,
+    0
+   ],
+   "origin": [
+    0,
+    2.5,
+    2
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      22,
+      48,
+      36,
+      53
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      50,
+      48,
+      51,
+      53
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      36,
+      48,
+      50,
+      53
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      51,
+      48,
+      52,
+      53
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      104,
+      48,
+      118,
+      49
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      0,
+      54,
+      14,
+      55
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "503151f6-1fb3-4a12-9cc0-c1ca509446eb"
+  },
+  {
+   "name": "seats",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -3,
+    2.5,
+    -4
+   ],
+   "to": [
+    3,
+    4.5,
+    0
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0,
+    3.5,
+    -2
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      52,
+      48,
+      64,
+      52
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      76,
+      48,
+      84,
+      52
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      64,
+      48,
+      76,
+      52
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      84,
+      48,
+      92,
+      52
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      72,
+      40,
+      84,
+      48
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      84,
+      40,
+      96,
+      48
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "85a9e7d4-ad20-42ad-996a-7622503d0acb"
+  },
+  {
+   "name": "motor",
+   "box_uv": false,
+   "rescale": false,
+   "locked": false,
+   "render_order": "default",
+   "allow_mirror_modeling": true,
+   "from": [
+    -1.5,
+    -1,
+    -12
+   ],
+   "to": [
+    1.5,
+    4,
+    -10
+   ],
+   "autouv": 0,
+   "color": 0,
+   "inflate": 0,
+   "origin": [
+    0,
+    1.5,
+    -11
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      32,
+      0,
+      38,
+      10
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      44,
+      0,
+      48,
+      10
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      38,
+      0,
+      44,
+      10
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      48,
+      0,
+      52,
+      10
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      92,
+      48,
+      98,
+      52
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      98,
+      48,
+      104,
+      52
+     ],
+     "texture": 0
+    }
+   },
+   "type": "cube",
+   "uuid": "eaabfb6e-59cc-494f-bf11-ac5f77c1e4ae"
+  }
+ ],
+ "outliner": [
+  "38f9a34a-2a3f-462a-80d6-6feb8c048b21",
+  "f7b00654-9ecb-4512-8a7b-421f936a6aaa",
+  "503151f6-1fb3-4a12-9cc0-c1ca509446eb",
+  "85a9e7d4-ad20-42ad-996a-7622503d0acb",
+  "eaabfb6e-59cc-494f-bf11-ac5f77c1e4ae"
+ ],
+ "textures": [
+  {
+   "path": "",
+   "name": "speedboat.png",
+   "folder": "",
+   "namespace": "",
+   "id": "0",
+   "width": 128,
+   "height": 128,
+   "uv_width": 128,
+   "uv_height": 128,
+   "particle": false,
+   "use_as_default": false,
+   "layers_enabled": false,
+   "sync_to_project": "",
+   "render_mode": "default",
+   "render_sides": "auto",
+   "frame_time": 1,
+   "frame_order_type": "loop",
+   "frame_order": "",
+   "frame_interpolate": false,
+   "visible": true,
+   "internal": true,
+   "saved": false,
+   "uuid": "6b80ffd3-78ae-4577-a121-a21f6060bd60",
+   "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAABJ0lEQVR42u3dIQ7CQBRF0a6nCl3PJiqQLAaDRGJZDktAolAEC3vodPo/M+ckzwNzISEkw/DYT9+Sfd6vop3Ol1VX+nhqb8gmOoD5cFx1pc+n9lIGsPTwMgbgE0AAAhCAAAQgAAEIoMMAbrsx9QRQOYABAfBHATgBASAABIAAEAACQAAIAAEgAASAABAAAkAACAABIAAEgAAQAAJAAAgAAbA0gMgrYpyAABAAAiBG9hs1ojdOc9WF31SS/V696DUfgHd5558ADlkADloAJgALCSD8a2D2e/Wi13wA3rHbbqv/PwgP4Hp/hix7AOnuPRSAAAQggHYC8OtOkgC8so0H4JUDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACgKz8rOuEaYpyFNQAAAABJRU5ErkJggg=="
+  }
+ ]
+}

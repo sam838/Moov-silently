@@ -3,17 +3,19 @@ import * as THREE from 'three';
 import { modelCopy, modelMesh, type ModelName } from '../actors/assets';
 import type { Place } from '../../shared/types';
 import { makeBarn, makeTree } from '../actors/models';
-import { DESERT_V2, SCENERY_V2, WORLD_GROUND_Y, WORLD_LOOK } from '../look';
+import { DESERT_V2, MOON_V2, OCEAN_V2, SCENERY_V2, WORLD_GROUND_Y, WORLD_LOOK } from '../look';
 import { DEFAULT_MOOD, PLACE_LOOKS } from './places';
 
 /** Height of the meadow around the board (the world look raises it to meet the field). */
 const GROUND_Y = WORLD_LOOK ? WORLD_GROUND_Y : -0.25;
 /** Models allowed in the getaway lane behind the farm (the road and the railroad themselves). */
-const LANE_OK: ReadonlySet<string> = new Set(['dirt', 'wagontrail', 'railtrack', 'telegraph']);
+const LANE_OK: ReadonlySet<string> = new Set(['dirt', 'wagontrail', 'railtrack', 'telegraph', 'rovertrack', 'footprints']);
 /** The ocean's surface: just under the tile tops, so lantern light and move rings sit on the water. */
 export const WATER_Y = 0.065;
 /** Top of the sand in the shallow lagoon (the field): deep enough that the swimmers' legs clear it. */
 const SEABED_Y = -0.62;
+/** The sand block's top surface above its origin. */
+const TILE_TOP_SAND = 0.12;
 /** Where scenery stands at the current place (the ground, or the water surface). */
 let baseY = GROUND_Y;
 /** World look, wide screens: how many rows the follow camera shows around Bessie. */
@@ -194,9 +196,13 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   let caustics: THREE.Mesh | null = null;
   /** Windmill rotors (named "rotor" in the models), turned every frame. */
   const rotors: THREE.Object3D[] = [];
+  /** Big machines that crawl back and forth far out (the Moon's harvester), throwing dust. */
+  const crawlers: { obj: THREE.Object3D; x0: number; z0: number; dir: THREE.Vector3; span: number; speed: number }[] = [];
+  /** Things that turn slowly: the Ferris wheel. */
+  const slowRotors: THREE.Object3D[] = [];
   /** Moon: loose things float and turn. Sea: boats and buoys ride the waves, a shark fin circles. */
   const floaters: { obj: THREE.Object3D; base: number; phase: number; how: 'float' | 'sway' }[] = [];
-  const fish: { obj: THREE.Object3D; radius: number; speed: number; phase: number; height: number }[] = [];
+  const fish: { obj: THREE.Object3D; radius: number; speed: number; phase: number; height: number; cx?: number; cz?: number }[] = [];
   const setScenery = (w: number, d: number, place: Place = 'farm') => {
     const k = `${w}x${d}@${place}`;
     if (k === sceneryKey) return;
@@ -243,6 +249,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     caustics?.geometry.dispose();
     caustics = null;
     rotors.length = 0;
+    slowRotors.length = 0;
+    crawlers.length = 0;
     floaters.length = 0;
     fish.length = 0;
     scenery.clear();
@@ -272,17 +280,19 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       taken.push({ x, z, r });
       const rotor = o.getObjectByName('rotor');
       if (rotor) rotors.push(rotor);
+      const slow = o.getObjectByName('wheel_slow');
+      if (slow) slowRotors.push(slow);
     };
     // (Nothing floats on the Moon: low gravity still holds things down.)
     const FLOAT_ON_MOON = new Set<string>([]);
-    const BOB_AT_SEA = new Set<string>(['buoy', 'sailboat', 'rowboat', 'barrel', 'crate', 'lifering', 'driftlog']);
+    const BOB_AT_SEA = new Set<string>(['buoy', 'sailboat', 'rowboat', 'barrel', 'crate', 'lifering', 'driftlog', 'fishingboat', 'cargobarge', 'yacht', 'speedboat', 'jetski', 'swimraft']);
     // How far floating junk sits down in the water (it's authored standing on the ground).
-    const SINK: Partial<Record<string, number>> = { barrel: 0.24, crate: 0.17 };
-    const put = (name: ModelName, x: number, z: number, r: number, turn = rnd() * Math.PI * 2, scale = 1) => {
+    const SINK: Partial<Record<string, number>> = { barrel: 0.24, crate: 0.17, fishingboat: -0.06 };
+    const put = (name: ModelName, x: number, z: number, r: number, turn = rnd() * Math.PI * 2, scale = 1): THREE.Object3D | null => {
       // only roads, tracks and their poles may sit in the getaway lane
-      if (!LANE_OK.has(name) && inLane(x, z, Math.min(r, 0.5))) return;
+      if (!LANE_OK.has(name) && inLane(x, z, Math.min(r, 0.5))) return null;
       const o = modelCopy(name);
-      if (!o) return;
+      if (!o) return null;
       add(o, x, z, r, turn, scale);
       if (place === 'moon' && FLOAT_ON_MOON.has(name)) floaters.push({ obj: o, base: GROUND_Y + 0.8 + rnd() * 2.2, phase: rnd() * 10, how: 'float' });
       if (place === 'sea' && BOB_AT_SEA.has(name)) {
@@ -290,6 +300,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
         o.position.y = base;
         floaters.push({ obj: o, base, phase: rnd() * 10, how: 'sway' });
       }
+      return o;
     };
 
     // The home corner, behind the board on the left: the main building and what stands around it
@@ -301,7 +312,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     const nearHome = (lx: number, lz: number) =>
       new THREE.Vector3(lx, 0, lz).applyAxisAngle(UP, homeTurn).add(new THREE.Vector3(homeX, 0, homeZ));
     // The farm laid out like a real little farm instead of scattered props (?scenery=v1: the old scatter).
-    const planned = (place === 'farm' && SCENERY_V2) || (place === 'desert' && DESERT_V2);
+    const planned =
+      (place === 'farm' && SCENERY_V2) || (place === 'desert' && DESERT_V2) || (place === 'sea' && OCEAN_V2) || (place === 'moon' && MOON_V2);
     if (planned) {
       // (the barn and what stands by it are placed by layoutFarm, beside the crop field)
     } else if (sc.home.model === 'barn') add(makeBarn(), homeX, homeZ, sc.home.r, homeTurn, 1);
@@ -313,6 +325,166 @@ export function createWorld(canvas: HTMLCanvasElement): World {
 
     if (planned && place === 'farm') layoutFarm();
     if (planned && place === 'desert') layoutDesert();
+    if (planned && place === 'sea') layoutSea();
+    if (planned && place === 'moon') layoutMoon();
+    // The Moon, after the films and the real landings. LEFT, a lonely mining base (Moon, 2009): white habitat
+    // pods joined by tube corridors, the greenhouse dome, a solar field, the comms tower. RIGHT, an Apollo
+    // landing site (First Man, Apollo 13): the gold lander with its flag, the lunar rover with its umbrella
+    // dish, science left on the dust and a trail of boot prints between them. Far out: a black monolith in
+    // its pit (2001), and a giant harvester crawling across the plain throwing dust. Rover tracks loop round
+    // the field; the back one stays clear for the getaway saucer.
+    function layoutMoon() {
+      const fx = w / 2 + 0.25;
+      const fz = d / 2 + 0.25;
+      const Q = Math.PI / 2;
+      for (let x = -fx - 0.85; x <= fx + 0.85; x += 1) put('rovertrack', x, -fz - 0.75, 0.5, Q);
+      for (let z = -fz + 0.25; z <= fz + 0.75; z += 1) {
+        put('rovertrack', -fx - 0.85, z, 0.5, 0);
+        put('rovertrack', fx + 0.85, z, 0.5, 0);
+      }
+      // LEFT: the mining base
+      const lx = -fx - 2.3;
+      put('habpod', lx, -fz + 1.6, 0.8, Q, 0.9);
+      put('habpod', lx, -fz + 4.2, 0.8, Q, 0.9);
+      for (let x = lx - 1.2; x >= lx - 2.5; x -= 1) put('tube', x - 0.2, -fz + 2.9, 0.4, 0);
+      put('greenhouse', lx - 3.9, -fz + 2.9, 1.5, 0, 1.05);
+      put('tube', lx, -fz + 5.6, 0.4, Q);
+      put('habpod', lx, -fz + 7, 0.8, Q, 0.9);
+      put('commstower', lx - 2.2, -fz + 5.6, 0.4, 0.2);
+      for (let z = -fz + 6.5; z <= fz + 0.5; z += 1.15) for (let x = lx - 4.6; x <= lx - 2.6; x += 1.05) put('solarrow', x, z, 0.4, 0, 0.9);
+      put('crate', -fx - 1.7, -fz + 8.4, 0.3, 0.3);
+      put('crate', -fx - 1.95, -fz + 8.75, 0.3, -0.2);
+      // RIGHT: the landing site. The lander, the flag on it; the rover parked a few steps off; science out
+      // on the dust; boot prints walked between them.
+      const lan = new THREE.Vector3(fx + 3.2, 0, -fz + 2.4);
+      put('lander', lan.x, lan.z, 1.3, 0.5, 0.95);
+      const rov = new THREE.Vector3(fx + 2.6, 0, -fz + 6.2);
+      put('lrv', rov.x, rov.z, 0.8, -0.35, 1.0);
+      put('alsep', fx + 5.4, -fz + 5.2, 0.6, 0.6, 1.0);
+      const prints = (a: THREE.Vector3, b: THREE.Vector3) => {
+        const steps = Math.floor(a.distanceTo(b));
+        const turn = Math.atan2(b.x - a.x, b.z - a.z);
+        for (let n = 1; n < steps; n++) {
+          const t = n / steps;
+          put('footprints', a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, 0.01, turn, 0.9);
+        }
+      };
+      prints(lan, rov);
+      prints(lan, new THREE.Vector3(fx + 5.4, 0, -fz + 5.2));
+      put('cheesemine', fx + 5.2, fz - 0.4, 1.0, -0.4, 0.9);
+      // FAR OUT: the monolith in its pit, the harvester crawling across the plain, craters and spires
+      put('monolith', fx + 7.6, -fz + 1.6, 1.4, -0.5, 1.0);
+      const harv = put('harvester', -fx - 9.7, -fz + 3.6, 2.2, 0, 0.85);
+      if (harv) crawlers.push({ obj: harv, x0: harv.position.x, z0: harv.position.z, dir: new THREE.Vector3(0, 0, 1), span: 2.5, speed: 0.06 });
+      for (let n = 0, tries = 0; n < 8 && tries < 200; tries++) {
+        const x = (rnd() - 0.5) * (w + 24);
+        const z = (rnd() - 0.5) * (d + 16) - 1;
+        if (!offBoard(x, z, 5) || !isClear(x, z, 0.5)) continue;
+        put(rnd() < 0.5 ? 'spire' : 'rock', x, z, 0.5, rnd() * 6, 0.8 + rnd() * 0.6);
+        n++;
+      }
+    }
+    // The ocean: the farm's lagoon between a seaside holiday town and a fishing coast. LEFT, the holiday
+    // side: a beach along the left pier (umbrellas, a lifeguard tower, beach huts, a swimming raft and jet
+    // skis), town houses behind it, a Ferris wheel lit up at night on the back corner. RIGHT, the fishing
+    // side: boats moored along the right pier, a rocky pine island with the lighthouse, a yacht. Behind,
+    // buoys mark the sea lane (the getaway ship leaves along it). Gulls over the island and the beach,
+    // never over the lagoon; starfish, shells and coral on the sandy bottom.
+    function layoutSea() {
+      const fx = w / 2 + 0.25;
+      const fz = d / 2 + 0.25;
+      const Q = Math.PI / 2;
+      const DECK = 3.4 / 16; // a pier's deck above the water
+      const SAND = 1 / 16; // the beach's top above the water
+      const lift = (o: THREE.Object3D | null, by: number) => {
+        if (o) o.position.y += by;
+        return o;
+      };
+      // piers down both sides of the lagoon (on the left it's the beach's boardwalk)
+      for (let z = -fz + 0.75; z <= fz + 0.75; z += 1) {
+        put('pier', -fx - 0.85, z, 0.5, 0);
+        put('pier', fx + 0.85, z, 0.5, 0);
+      }
+
+      // LEFT: the beach, three columns of sand behind the boardwalk, from the back corner to the front
+      const z0 = -fz + 0.75;
+      const z1 = fz + 1.75;
+      for (let z = z0; z <= z1; z += 1) for (let c = 0; c < 3; c++) put('beach', -fx - 1.85 - c, z, 0.5, 0);
+      lift(put('lifeguard', -fx - 2.1, -fz + (z1 - z0) * 0.45 + 0.75, 0.6, Q, 0.9), SAND);
+      const towels: [number, number][] = [[-1.9, 1.4], [-2.9, 2.6], [-2.0, 4.6], [-3.0, 6.0], [-2.1, 7.6], [-3.1, 8.9], [-2.0, 10.4]];
+      for (const [dx, dz] of towels) {
+        if (z0 + dz > z1) continue;
+        lift(put('umbrella', -fx + dx + (rnd() - 0.5) * 0.3, z0 + dz - 0.75, 0.35, rnd() * 6, 0.85), SAND);
+      }
+      for (let z = z0 + 0.6; z < z1 - 1.5; z += 4.2) lift(put('beachhuts', -fx - 4.35, z + 1.2, 1.1, Q), SAND);
+      const houses: ModelName[] = ['townhouse_a', 'townhouse_b', 'townhouse_c'];
+      for (let z = z0 - 0.2, n = 0; z <= z1 + 0.5; z += 1.25, n++) put(houses[n % houses.length] ?? 'townhouse_a', -fx - 5.6, z, 0.5, Q, 0.95 + (n % 3) * 0.06);
+      lift(put('ferriswheel', -fx - 3.4, -fz - 1.5, 1.4, 0, 1.15), 0);
+      for (let x = -fx - 5.5; x <= -fx - 1.5; x += 1) put('beach', x, -fz - 1.5, 0.5, 0); // the wheel stands on the beach's corner
+      put('beach', -fx - 4.85, -fz - 0.5, 0.5, 0);
+      put('beach', -fx - 1.85, -fz - 0.5, 0.5, 0);
+      put('swimraft', -fx - 2.2, fz + 2.9, 0.6, 0.3, 1.0);
+      put('jetski', -fx + 0.4, fz + 2.2, 0.35, -0.5);
+      put('jetski', -fx - 0.3, fz + 2.9, 0.35, 0.4);
+
+      // RIGHT: the fishing pier, the boats, pots and crates on the deck, the island and the lighthouse
+      for (let z = -fz + 1.7, n = 0; z < fz - 1.0; z += 2.6, n++) put('fishingboat', fx + 2.3, z, 0.8, n % 2 ? Math.PI : 0, 0.95);
+      lift(put('lobsterpot', fx + 0.85, -fz + 1.4, 0.3, 0.3), DECK);
+      lift(put('woodcrate', fx + 0.75, -fz + 3.2, 0.3, 0.2, 0.8), DECK);
+      lift(put('barrel', fx + 1.0, -fz + 3.55, 0.25, 0), DECK);
+      lift(put('lobsterpot', fx + 0.85, -fz + 5.6, 0.3, -0.4), DECK);
+      const isleX = fx + 5.3;
+      const isleZ = -fz + 1.9;
+      put('cliffisle', isleX, isleZ, 1.6, Math.PI, 1.25);
+      lift(put('lighthouse', isleX + 0.15, isleZ + 0.1, 0.1, 0.4, 0.85), (13 / 16) * 1.25 - 0.1);
+      for (const [dx, dz] of [[0.85, 0.75], [-1.05, 0.8], [0.85, -0.85], [-1.05, -0.75], [-0.2, 0.95]]) {
+        const t = makeTree(0.75 + rnd() * 0.3);
+        add(t, isleX + (dx ?? 0), isleZ + (dz ?? 0), 0.01, rnd() * Math.PI, t.scale.x);
+        t.position.y += (8 / 16) * 1.25;
+      }
+      put('yacht', fx + 5.7, fz - 1.4, 1.6, 0.06);
+      put('speedboat', fx + 3.6, fz + 1.7, 0.7, 0.9);
+      put('shipwreck', fx + 6.3, fz + 2.9, 1.5, 0.6, 1.0);
+
+      // BEHIND: buoys along the far edge of the sea lane, sea stacks out past them
+      for (let x = -fx - 1.5; x <= fx + 11; x += 3) put('buoy', x, -fz - 3.45, 0.3, rnd() * 6, 0.85);
+      put('seastack', -fx - 1.2, -fz - 5.2, 1.2, 1.1, 1.1);
+      put('seastack', fx + 3.5, -fz - 5, 1.2, 2.2, 1);
+      put('sailboat', fx - 3, -fz - 6.5, 1.5, 0.5, 1.6);
+
+      // under the water: starfish, shells and coral on the sand just outside the fence and on the terraces
+      const cols = Math.round(w - 0.5);
+      const rows = Math.round(d - 0.5);
+      const bedTop = (x: number, z: number) => {
+        const out = Math.max(0, Math.abs(x) - cols / 2, Math.abs(z) - rows / 2);
+        const steps = out <= 0.6 ? 0 : Math.min(5, Math.ceil((out - 0.6) * 0.8));
+        return SEABED_Y - steps * 0.375 + TILE_TOP_SAND;
+      };
+      const bits: ModelName[] = ['starfish', 'shells', 'coral', 'coral', 'starfish'];
+      for (let n = 0, tries = 0; n < 26 && tries < 400; tries++) {
+        const side = rnd();
+        const x = side < 0.5 ? (rnd() < 0.5 ? -1 : 1) * (cols / 2 + 0.15 + rnd() * 1.6) : (rnd() - 0.5) * (cols + 2);
+        const z = side < 0.5 ? (rnd() - 0.5) * (rows + 1) : rows / 2 + 0.15 + rnd() * 1.6;
+        const o = modelCopy(bits[n % bits.length] ?? 'starfish');
+        if (!o) continue;
+        add(o, x, z, 0.01, rnd() * Math.PI * 2, 0.8 + rnd() * 0.5);
+        o.position.y = bedTop(x, z);
+        n++;
+      }
+      // gulls: circling over the island and over the beach, never over the lagoon
+      const flocks: [number, number, number][] = [[isleX, isleZ, 1.3], [isleX, isleZ, 1.9], [-fx - 3.3, -fz + 3, 1.4], [-fx - 3.3, fz - 1.5, 1.6]];
+      flocks.forEach(([cx, cz, radius], n) => {
+        const gull = modelCopy('seagull');
+        if (!gull) return;
+        const holder = new THREE.Group();
+        gull.rotation.y = -Math.PI / 2; // the model flies along -Z; the circling code moves things along +X
+        gull.rotation.x = 0.12;
+        holder.add(gull);
+        holder.scale.setScalar(1.2);
+        scenery.add(holder);
+        fish.push({ obj: holder, radius, speed: (0.35 + rnd() * 0.15) * (n % 2 ? -1 : 1), phase: rnd() * Math.PI * 2, height: 2.1 + n * 0.25, cx, cz });
+      });
+    }
     // The desert ranch on the edge of a frontier town: the ranch house and its windpump by the left road,
     // the town's main street (saloon, general store, water tower) on the right road, the railroad and its
     // telegraph line behind, wagon-rut roads round the field, Joshua trees and saguaros, mesas far off.
@@ -881,6 +1053,15 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       camera.position.copy(restPos).add(pan).add(punch);
     }
     for (const r of rotors) r.rotation.z -= dt * 1.4;
+    for (const r of slowRotors) r.rotation.z -= dt * 0.22;
+    for (const c of crawlers) {
+      // slowly there and back along its line, the scoop wheel turning
+      const t = Math.sin(time * c.speed) * c.span;
+      c.obj.position.x = c.x0 + c.dir.x * t;
+      c.obj.position.z = c.z0 + c.dir.z * t;
+      const scoop = c.obj.getObjectByName('scoop');
+      if (scoop) scoop.rotation.z -= dt * 0.8;
+    }
     if (water.visible) {
       for (let i = 0; i < waterPos.count; i++) waterPos.setY(i, waveAt(waterPos.getX(i), waterPos.getZ(i), time));
       waterPos.needsUpdate = true;
@@ -908,7 +1089,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     }
     for (const f of fish) {
       const a = f.phase + time * f.speed;
-      f.obj.position.set(Math.cos(a) * f.radius, baseY + f.height + Math.sin(time * 1.3 + f.phase) * 0.04, Math.sin(a) * f.radius - 1);
+      f.obj.position.set((f.cx ?? 0) + Math.cos(a) * f.radius, baseY + f.height + Math.sin(time * 1.3 + f.phase) * 0.04, (f.cz ?? -1) + Math.sin(a) * f.radius);
       f.obj.rotation.y = -a + (f.speed > 0 ? -Math.PI / 2 : Math.PI / 2); // along the direction of travel
     }
     for (let i = 0; i < flyBase.length; i++) {

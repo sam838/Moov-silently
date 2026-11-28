@@ -29,6 +29,31 @@ export const DESERT_V2 = (() => {
   }
 })();
 
+/**
+ * The ocean laid out as a coast (the default): a holiday beach and town with a Ferris wheel on the left,
+ * a fishing pier, a pine island with the lighthouse and a yacht on the right. ?ocean=v1: the old scatter.
+ */
+export const OCEAN_V2 = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('ocean') !== 'v1';
+  } catch {
+    return true;
+  }
+})();
+
+/**
+ * The Moon laid out as a little lunar farm base out of the Moon films (the default): domes, pods, a
+ * landing pad and solar field, the moon buggy, the science station, footprints and a monolith.
+ * ?moon=v1: the old scatter.
+ */
+export const MOON_V2 = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('moon') !== 'v1';
+  } catch {
+    return true;
+  }
+})();
+
 export const SCENERY_V2 = (() => {
   try {
     return new URLSearchParams(window.location.search).get('scenery') !== 'v1';

@@ -2982,6 +2982,121 @@ body.flash::before {
 .home-farms-link {
   display: none; /* landscape uses the Farms corner button */
 }
+.home-howto-link {
+  display: none; /* landscape uses the Rules corner button */
+}
+/* ---------- how to play: three rules in pictures (kraft card) ---------- */
+.howto-card h2 {
+  margin-bottom: 12px;
+}
+.howto {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+.howto li {
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px 8px 8px;
+  border-radius: var(--cut);
+  background: rgba(255, 251, 238, 0.5);
+  box-shadow: inset 0 0 0 1.5px rgba(93, 75, 54, 0.22);
+}
+.howto li:nth-child(2) {
+  transform: rotate(-0.6deg);
+}
+.howto li:nth-child(3) {
+  transform: rotate(0.5deg);
+}
+.ht-ico {
+  width: 58px;
+  height: 58px;
+  border-radius: 6px;
+  background: #2a3b2c;
+  padding: 4px;
+  stroke: none; /* the global svg outline would swallow the little pixels */
+}
+.howto p {
+  font-size: 14.5px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+.howto p b {
+  display: block;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 17px;
+  line-height: 1.2;
+  color: var(--ink);
+  margin-bottom: 1px;
+}
+.howto-fine {
+  margin: 10px 0 14px;
+}
+.howto-more {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding-top: 12px;
+  border-top: 2px dashed rgba(93, 75, 54, 0.35);
+  text-align: left;
+}
+.howto-more li {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 10px;
+  align-items: start;
+}
+.howto-more .hm-ico svg {
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+}
+.howto-more p {
+  font-size: 14px;
+  line-height: 1.35;
+}
+@media (min-width: 760px) and (orientation: landscape) {
+  .card.howto-wide {
+    width: min(94vw, 960px);
+    padding: 24px 30px 20px;
+  }
+  .card.howto-wide.slim {
+    width: min(94vw, 880px);
+  }
+  .howto-wide .howto {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  .howto-wide .howto li {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    align-content: start;
+    gap: 10px;
+    padding: 14px 14px 14px;
+    text-align: center;
+  }
+  .howto-wide .ht-ico {
+    width: 76px;
+    height: 76px;
+  }
+  .howto-wide .howto-fine {
+    margin: 12px 0 14px;
+  }
+  .howto-wide .howto-more {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 32px;
+  }
+  .howto-wide #howto-go {
+    display: block;
+    width: min(380px, 100%);
+    margin: 0 auto;
+  }
+}
 .home-off {
   color: #d9d0bb;
   font-size: 12px;
@@ -3046,7 +3161,8 @@ body.flash::before {
   .home-corner {
     display: none;
   }
-  .home-farms-link {
+  .home-farms-link,
+  .home-howto-link {
     display: inline;
   }
 }

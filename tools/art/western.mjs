@@ -4,6 +4,22 @@
 // Conventions as in map.mjs (16 units = one tile, authored in game orientation, the front faces +Z).
 import { c, g, hex } from './bb.mjs';
 
+
+/**
+ * A round wheel in blocks, the way pixel art draws a circle: a big square in the middle (it carries the
+ * hub), plus a tall and a wide bar that round off its corners, so the side view is an octagon. No turned
+ * blocks (those read as gears). The bars sit a hair inside, so the hub painted on the square is on top.
+ */
+const roundWheel = (name, [x, y, z], [w, h, d], paint) => {
+  const cy = y + h / 2;
+  const cz = z + d / 2;
+  return [
+    c(`${name}_0`, [x, cy - h * 0.42, cz - d * 0.42], [w, h * 0.84, d * 0.84], paint),
+    c(`${name}_1`, [x + 0.08, y, cz - d * 0.28], [w - 0.16, h, d * 0.56], paint),
+    c(`${name}_2`, [x + 0.08, cy - h * 0.28, z], [w - 0.16, h * 0.56, d], paint),
+  ];
+};
+
 const H = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, hex(v)]));
 const W = H({
   plank: '#9c6a42', plankDark: '#74492a', plankLit: '#b8845a', grey: '#8f8478', greyDark: '#6b6157', greyLit: '#ada193',
@@ -178,12 +194,10 @@ const TR = H({
 });
 const engineMetal = (p) => { p.fill(TR.black); if (p.side) p.top(1, TR.blackLit); };
 const trainWheel = (name, x, z, r = 3) =>
-  g(name, [x + 1, r, z], [
-    c(`${name}_w`, [x, 0, z - r], [2, r * 2, r * 2], (p) => {
-      p.fill(TR.rim);
-      if (p.f === 'east' || p.f === 'west') { p.rect(1, 1, p.w - 2, p.h - 2, TR.wheel); p.col(Math.floor(p.w / 2), TR.rim); p.row(Math.floor(p.h / 2), TR.rim); }
-    }),
-  ]);
+  g(name, [x + 1, r, z], roundWheel(`${name}_w`, [x, 0, z - r], [2, r * 2, r * 2], (p) => {
+    p.fill(TR.rim);
+    if (p.f === 'east' || p.f === 'west') { p.rect(1, 1, p.w - 2, p.h - 2, TR.wheel); p.col(Math.floor(p.w / 2), TR.rim); p.row(Math.floor(p.h / 2), TR.rim); }
+  }));
 const train = {
   name: 'train', seed: 809,
   root: [
