@@ -22,10 +22,9 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 16px;
+  padding: clamp(18px, 5vh, 44px) 20px;
   text-align: center;
-  background: linear-gradient(180deg, #0c1529 0%, #172a4a 70%, #1f4d3a 100%);
+  background: linear-gradient(180deg, #0b1427 0%, #142644 62%, #1b3f33 100%);
 }
 .sky {
   position: absolute;
@@ -34,13 +33,13 @@ body {
 }
 .moon {
   position: absolute;
-  top: 14%;
-  right: 14%;
-  width: 44px;
-  height: 44px;
+  top: 9%;
+  right: 11%;
+  width: clamp(34px, 6vw, 48px);
+  height: clamp(34px, 6vw, 48px);
   border-radius: 50%;
   background: #f3efd8;
-  box-shadow: 0 0 40px rgba(243, 239, 216, 0.45);
+  box-shadow: 0 0 46px rgba(243, 239, 216, 0.45);
 }
 .star {
   position: absolute;
@@ -61,25 +60,209 @@ body {
   animation-delay: 1s;
 }
 .s3 {
-  top: 8%;
-  left: 62%;
+  top: 7%;
+  left: 60%;
   animation-delay: 2s;
+}
+.s4 {
+  top: 18%;
+  left: 78%;
+  animation-delay: 1.5s;
 }
 @keyframes twinkle {
   50% {
     opacity: 0.15;
   }
 }
+/* ---------- the hero: a farm corner from our Blockbench models, animated with CSS only ----------
+   Images come from tools/splash/render.html (1400 x 500 scene). One 12.5 s loop. */
 .hero {
+  --loop: 12.5s;
   position: relative;
-  width: min(80vw, 300px);
-  height: auto;
+  flex-shrink: 1;
+  width: min(94vw, 700px, calc((100vh - 230px) * 2.8));
+  aspect-ratio: 1400 / 500;
+  overflow: hidden;
+  /* the field fades out at both ends */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
 }
+.hero img {
+  position: absolute;
+  display: block;
+}
+.scene {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* Bessie's other two frames: just the patch that changes (box 464, 88, 174 x 169 of the scene) */
+.bessie {
+  left: 33.143%;
+  top: 17.6%;
+  width: 12.429%;
+  height: 33.8%;
+  opacity: 0;
+  animation: var(--loop) steps(1) infinite;
+}
+.b-glance {
+  animation-name: b-glance;
+}
+.b-duck {
+  animation-name: b-duck;
+}
+/* peek, watch him come, duck as he gets close, watch him go, peek */
+@keyframes b-glance {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  24% { opacity: 0; }
+  62.4% { opacity: 1; }
+  80% { opacity: 0; }
+}
+@keyframes b-duck {
+  0% { opacity: 0; }
+  24% { opacity: 1; }
+  62.4% { opacity: 0; }
+}
+/* The farmer really walks: an 8-frame walk cycle while he moves along the path at a steady pace, then
+   turns on the spot in real 3D poses. Sprite box: 459, -53, 334 x 481; one tile = 65.5% of its width. */
+.walker {
+  position: absolute;
+  left: 32.786%;
+  top: -10.6%;
+  width: 23.857%;
+  height: 96.2%;
+  animation: walk var(--loop) infinite;
+}
+.pose {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0;
+  animation: var(--loop) steps(1) infinite;
+}
+.pose img {
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+.pose.cycle img {
+  width: 800%;
+  animation: stride 0.75s steps(8) infinite;
+}
+@keyframes stride {
+  to { transform: translateX(-100%); }
+}
+.w-left { animation-name: w-left; }
+.p-turn { animation-name: p-turn; }
+.p-peer { animation-name: p-peer; }
+.p-front { animation-name: p-front; }
+.w-right { animation-name: w-right; }
+@keyframes w-left {
+  0% { opacity: 1; }
+  33.6% { opacity: 0; }
+}
+@keyframes p-turn {
+  0% { opacity: 0; }
+  33.6% { opacity: 1; }
+  35.2% { opacity: 0; }
+  52.8% { opacity: 1; }
+  54.4% { opacity: 0; }
+}
+@keyframes p-peer {
+  0% { opacity: 0; }
+  35.2% { opacity: 1; }
+  52.8% { opacity: 0; }
+}
+@keyframes p-front {
+  0% { opacity: 0; }
+  54.4% { opacity: 1; }
+  56% { opacity: 0; }
+}
+@keyframes w-right {
+  0% { opacity: 0; }
+  56% { opacity: 1; }
+}
+/* in from off the right edge to her hiding spot, then the same way back out */
+@keyframes walk {
+  0% { transform: translateX(262%); animation-timing-function: linear; }
+  33.6% { transform: translateX(0); }
+  56% { transform: translateX(0); animation-timing-function: linear; }
+  89.6% { transform: translateX(262%); }
+  100% { transform: translateX(262%); }
+}
+/* his lantern light on the path, and his shadow, at his feet */
+.glow {
+  position: absolute;
+  left: 22%;
+  top: 70%;
+  width: 80%;
+  height: 26%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 186, 88, 0.6), rgba(255, 186, 88, 0));
+  mix-blend-mode: screen;
+  animation: flicker 1.3s steps(4) infinite;
+}
+.shadow {
+  position: absolute;
+  left: 40%;
+  top: 79%;
+  width: 34%;
+  height: 7%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0));
+}
+@keyframes flicker {
+  50% { opacity: 0.8; }
+}
+.huh {
+  position: absolute;
+  left: 47%;
+  top: 1%;
+  padding: 3px 9px 4px;
+  border-radius: 10px;
+  background: #fbf6ea;
+  color: #2b2117;
+  font-weight: 800;
+  font-size: clamp(11px, 2.2vw, 14px);
+  opacity: 0;
+  animation: huh var(--loop) steps(1) infinite;
+}
+.huh::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  bottom: -5px;
+  border: 5px solid transparent;
+  border-top-color: #fbf6ea;
+  border-bottom: 0;
+}
+@keyframes huh {
+  0% { opacity: 0; }
+  36.8% { opacity: 1; }
+  51.2% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero *,
+  .star {
+    animation: none !important;
+  }
+  .bessie,
+  .pose {
+    opacity: 0;
+  }
+  .p-front {
+    opacity: 1;
+  }
+}
+
 .title {
   position: relative;
+  margin-top: clamp(12px, 3.4vh, 26px);
   font-family: 'Ultra', 'Rockwell Extra Bold', Georgia, serif;
   font-weight: 400;
-  font-size: clamp(30px, 8.5vw, 44px);
+  font-size: clamp(30px, 7.4vw, 46px);
   line-height: 1;
   color: #f6efd9;
   text-shadow:
@@ -90,16 +273,18 @@ body {
 }
 .tag {
   position: relative;
+  margin-top: clamp(10px, 2.4vh, 18px);
   color: #e8dcc0;
-  font-size: 15px;
-  max-width: 320px;
-  line-height: 1.35;
+  font-size: clamp(14px, 2.6vw, 16px);
+  max-width: 30em;
+  line-height: 1.45;
 }
 .start {
   position: relative;
-  margin-top: 10px;
+  flex-shrink: 0;
+  margin-top: clamp(14px, 3.6vh, 28px);
   min-height: 52px;
-  padding: 0 30px;
+  padding: 0 34px;
   border: 2px solid #9a6516;
   border-radius: 7px 10px 6px 9px;
   font: inherit;
@@ -116,11 +301,6 @@ body {
 .start:active {
   transform: translateY(3px);
   box-shadow: 0 1px 0 #9a6516;
-}
-@media (max-height: 360px) {
-  .hero {
-    width: min(50vw, 200px);
-  }
 }
 
 .moon .mark {

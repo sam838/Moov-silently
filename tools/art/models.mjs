@@ -233,16 +233,24 @@ const denim = (p) => { p.fill(FM.denim); p.bevel(FM.denimLight, FM.denimDark); i
 const farmer = {
   name: 'farmer', seed: 41,
   root: [g('rig', [0, 0, 0], [
-    c('boot_l', [-2.5, 0, -2.25], [2, 1, 3], (p) => { p.fill(FM.boot); p.top(1, FM.bootLight, 0.5); }),
-    c('boot_r', [0.5, 0, -2.25], [2, 1, 3], (p) => { p.fill(FM.boot); p.top(1, FM.bootLight, 0.5); }),
-    c('leg_l', [-2.5, 1, -1], [2, 4, 2], denim), c('leg_r', [0.5, 1, -1], [2, 4, 2], denim),
+    // legs (with boots) and the free arm hang from their own pivots, so he can really walk
+    g('leg_l', [-1.5, 5, 0], [
+      c('boot_l', [-2.5, 0, -2.25], [2, 1, 3], (p) => { p.fill(FM.boot); p.top(1, FM.bootLight, 0.5); }),
+      c('leg_l', [-2.5, 1, -1], [2, 4, 2], denim),
+    ]),
+    g('leg_r', [1.5, 5, 0], [
+      c('boot_r', [0.5, 0, -2.25], [2, 1, 3], (p) => { p.fill(FM.boot); p.top(1, FM.bootLight, 0.5); }),
+      c('leg_r', [0.5, 1, -1], [2, 4, 2], denim),
+    ]),
     c('hips', [-2.75, 5, -1.5], [5.5, 1.5, 3], (p) => { denim(p); if (p.side) p.top(1, FM.plaid); }),
     c('torso', [-2.75, 6.5, -1.5], [5.5, 4, 3], (p) => {
       plaid(p);
       if (p.f === 'north') { p.rect(2, 3, p.w - 4, p.h - 3, FM.denim); p.col(2, FM.denim); p.col(p.w - 3, FM.denim); p.set(2, 3, FM.button); p.set(p.w - 3, 3, FM.button); }
       if (p.f === 'south') { p.col(2, FM.denim); p.col(p.w - 3, FM.denim); }
     }),
-    c('arm_l', [-4.25, 6.75, -0.75], [1.5, 3.75, 1.5], (p) => { plaid(p); if (p.side) p.bottom(1, FM.skin); if (p.f === 'down') p.fill(FM.skin); }),
+    g('arm_l', [-3.5, 10.25, 0], [
+      c('arm_l', [-4.25, 6.75, -0.75], [1.5, 3.75, 1.5], (p) => { plaid(p); if (p.side) p.bottom(1, FM.skin); if (p.f === 'down') p.fill(FM.skin); }),
+    ]),
     c('arm_r', [2.75, 6.75, -0.75], [1.5, 3.75, 1.5], (p) => { plaid(p); if (p.side) p.bottom(1, FM.skin); if (p.f === 'down') p.fill(FM.skin); }, { rot: [60, 0, 0], origin: [3.5, 10.5, 0] }),
     c('head', [-2, 10.5, -2], [4, 4, 4], (p) => {
       p.fill(FM.skin);

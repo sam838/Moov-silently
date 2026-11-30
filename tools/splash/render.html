@@ -1,0 +1,224 @@
+<!doctype html>
+<!--
+  Renders the post preview (splash) art from our Blockbench models: the farm corner, Bessie in the tall
+  grass (peek / glance / duck), the farmer walking (8-frame strips) and his turn poses. The splash plays
+  them with CSS only (src/client/splash.css), so the feed never loads Three.js.
+
+  To remake: serve the repo root with any static server (for example `npx http-server . -p 5181`), open
+  http://localhost:5181/tools/splash/render.html and save each linked .webp into public/splash/.
+  If the camera or the farmer's spot changes, update the box numbers in splash.css (window.META / PATCH).
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <script type="importmap">
+      { "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }
+    </script>
+  </head>
+  <body style="margin:0;background:#101c33">
+    <script type="module">
+      import * as THREE from 'three';
+      import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+      const W = 1400, H = 700;
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      renderer.setSize(W, H);
+      renderer.setPixelRatio(1);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.setClearColor(0x000000, 0);
+      document.body.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 100);
+      cam.position.set(0.5, 2.7, 6.4);
+      cam.lookAt(0, 0.5, -0.2);
+
+      scene.add(new THREE.HemisphereLight(0x8496cc, 0x2e2820, 1.25));
+      const moon = new THREE.DirectionalLight(0xd6e0ff, 2.8);
+      moon.position.set(-5, 10, 4);
+      moon.castShadow = true;
+      moon.shadow.mapSize.set(2048, 2048);
+      Object.assign(moon.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 30 });
+      moon.shadow.bias = -0.0005;
+      moon.shadow.normalBias = 0.02;
+      scene.add(moon);
+
+      const loader = new GLTFLoader();
+      const inGlow = (o) => { for (let p = o; p; p = p.parent) if (p.name === 'glow') return true; return false; };
+      async function load(name) {
+        const g = await loader.loadAsync(`/public/models/${name}.glb`);
+        g.scene.traverse((o) => {
+          if (!o.isMesh) return;
+          o.castShadow = true;
+          o.receiveShadow = true;
+          const m = o.material;
+          m.roughness = 0.95;
+          m.metalness = 0;
+          if (m.map) { m.map.magFilter = THREE.NearestFilter; m.map.colorSpace = THREE.SRGBColorSpace; m.map.needsUpdate = true; }
+          if (inGlow(o)) { const lit = m.clone(); lit.emissive.set(0xffffff); lit.emissiveMap = m.map; lit.emissiveIntensity = 1; o.material = lit; o.castShadow = false; }
+        });
+        return g.scene;
+      }
+      const place = (o, x, z, ry = 0, y = 0) => { o.position.set(x, y, z); o.rotation.y = ry; scene.add(o); return o; };
+
+      const names = ['cow', 'farmer', 'tallgrass', 'tuft', 'tile', 'tile_path', 'fence', 'hay', 'bush', 'flowers'];
+      const M = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await load(n)])));
+      const copy = (n) => M[n].clone(true);
+
+      // ground: a strip of meadow, a path the farmer walks along in front
+      const set = new THREE.Group();
+      const tight = (o) => { o.scale.set(1.012, 1, 1.012); return o; }; // no hairline gaps between tiles
+      for (let x = -3; x <= 3; x++) for (const z of [-2, -1, 0]) set.add(tight(place(copy('tile'), x, z)));
+      for (let x = -3; x <= 3; x++) set.add(tight(place(copy("tile_path"), x, 1)));
+      for (let x = -3; x <= 3; x++) set.add(place(copy("fence"), x, -2.5));
+      set.add(place(copy('hay'), -2.7, -1.7));
+      set.add(place(copy('hay'), 2.8, -1.8, 0.3));
+      set.add(place(copy('bush'), 3.0, -0.7));
+      set.add(place(copy('flowers'), 2.2, -1.2));
+      set.add(place(copy('tuft'), 0.6, -1.3));
+      set.add(place(copy('tuft'), -2.8, 0.2));
+      // the hiding spot: tall grass, Bessie in it
+      for (const [x, z] of [[-1.9, -0.3], [-0.9, -1.15], [-1.9, -1.25], [-2.3, 0.3], [-1.25, 0.42], [-0.45, 0.4]]) set.add(place(copy('tallgrass'), x, z));
+      scene.add(set);
+
+      const cow = copy('cow');
+      const head = cow.getObjectByName('head');
+      const brows = cow.getObjectByName('brows');
+      const tail = cow.getObjectByName('tail');
+      place(cow, -0.95, -0.4, -Math.PI * 0.72);
+      const headY0 = head.rotation.y;
+      const browsY0 = brows ? brows.position.y : 0;
+
+      const farmer = copy('farmer');
+      place(farmer, 1.4, 0.95, Math.PI * 0.75);
+      const lamp = new THREE.PointLight(0xffb24a, 6, 4.5, 1.6);
+      lamp.position.set(1.0, 0.7, 1.2);
+      scene.add(lamp);
+
+      // crop away the empty sky: keep rows 190..690 (1400 x 500)
+      const crop = document.createElement('canvas');
+      crop.width = W; crop.height = 500;
+      const cx = crop.getContext('2d');
+      const shot = () => {
+        renderer.render(scene, cam);
+        cx.clearRect(0, 0, W, 500);
+        cx.drawImage(renderer.domElement, 0, 190, W, 500, 0, 0, W, 500);
+        return crop.toDataURL('image/png');
+      };
+      const out = {};
+
+      // background frames (no farmer): Bessie peeking, glancing at him, ducked down in the grass
+      farmer.visible = false;
+      lamp.visible = false;
+      out.peek = shot();
+      head.rotation.y = headY0 + 0.55;
+      if (brows) brows.position.y = browsY0 + 0.03;
+      if (tail) tail.rotation.z = 0.5;
+      out.glance = shot();
+      head.rotation.y = headY0 + 0.2;
+      cow.position.y = -0.42;
+      out.duck = shot();
+
+      // Ship-size versions: WebP, and Bessie's other two frames only as the small patch that changes.
+      const img = (u) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = u; });
+      const [iPeek, iGlance, iDuck] = await Promise.all([img(out.peek), img(out.glance), img(out.duck)]);
+      const pix = (i) => { const c = document.createElement('canvas'); c.width = W; c.height = 500; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, W, 500).data; };
+      const a = pix(iPeek), b = pix(iGlance), d = pix(iDuck);
+      let x0 = W, y0 = 500, x1 = 0, y1 = 0;
+      for (let y = 0; y < 500; y++) for (let x = 0; x < W; x++) {
+        const k = (y * W + x) * 4;
+        let diff = false;
+        for (let j = 0; j < 4 && !diff; j++) diff = Math.abs(a[k + j] - b[k + j]) > 2 || Math.abs(a[k + j] - d[k + j]) > 2;
+        if (diff) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 4); x1 = Math.min(W - 1, x1 + 4); y1 = Math.min(499, y1 + 4);
+      const pw = x1 - x0 + 1, ph = y1 - y0 + 1;
+      const patch = (i) => { const c = document.createElement('canvas'); c.width = pw; c.height = ph; c.getContext('2d').drawImage(i, x0, y0, pw, ph, 0, 0, pw, ph); return c.toDataURL('image/webp', 0.86); };
+      const webp = (i) => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; c.getContext('2d').drawImage(i, 0, 0); return c.toDataURL('image/webp', 0.86); };
+      const ship = { scene: webp(iPeek), bessie_glance: patch(iGlance), bessie_duck: patch(iDuck) };
+      window.PATCH = [x0, y0, pw, ph];
+
+      // the farmer alone, in each pose he takes (same camera, standing on the path where he stops by
+      // the grass): walking left, peering into the grass, turning, facing us, walking right. Cropped to
+      // a small sprite; CSS steps him tile by tile like the game does.
+      cow.visible = false;
+      set.visible = false;
+      farmer.visible = true;
+      lamp.visible = true;
+      const X0 = -0.15, Z0 = 1;
+      farmer.position.set(X0, 0, Z0);
+      lamp.position.set(X0 + 0.25, 0.85, Z0 + 0.7);
+      lamp.intensity = 3;
+      const px = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H - 190]; };
+      const pts = [];
+      for (const x of [X0 - 0.62, X0 + 0.62]) for (const y of [-0.05, 1.72]) for (const z of [Z0 - 0.62, Z0 + 0.62]) pts.push(px(x, y, z));
+      const bx = Math.floor(Math.min(...pts.map((p) => p[0]))), by = Math.floor(Math.min(...pts.map((p) => p[1])));
+      const bw = Math.ceil(Math.max(...pts.map((p) => p[0]))) - bx, bh = Math.ceil(Math.max(...pts.map((p) => p[1]))) - by;
+      const spr = document.createElement('canvas');
+      spr.width = bw; spr.height = bh;
+      const sx = spr.getContext('2d');
+      const sprite = () => {
+        renderer.render(scene, cam);
+        sx.clearRect(0, 0, bw, bh);
+        sx.drawImage(renderer.domElement, bx, by + 190, bw, bh, 0, 0, bw, bh);
+        return spr.toDataURL('image/png');
+      };
+      const POSES = { left: 2.5, peer: 0.9, turn: 1.7, front: Math.PI, right: 3.78 };
+      for (const [k, a] of Object.entries(POSES)) { farmer.rotation.y = a; out[`farmer_${k}`] = sprite(); }
+
+      // a real walk: 8 frames per stride pair, legs swinging, free arm swinging the other way, the
+      // body rising as the legs pass and dipping as they spread. One horizontal strip per direction.
+      const legL = farmer.getObjectByName('leg_l'), legR = farmer.getObjectByName('leg_r'), armL = farmer.getObjectByName('arm_l');
+      const rig = farmer.getObjectByName('rig');
+      const N = 8;
+      const strip = document.createElement('canvas');
+      strip.width = bw * N; strip.height = bh;
+      const st = strip.getContext('2d');
+      for (const [k, a] of [['left', POSES.left], ['right', POSES.right]]) {
+        farmer.rotation.y = a;
+        st.clearRect(0, 0, strip.width, bh);
+        for (let i = 0; i < N; i++) {
+          const ph = (i / N) * Math.PI * 2, s = Math.sin(ph);
+          legL.rotation.x = s * 0.55;
+          legR.rotation.x = -s * 0.55;
+          armL.rotation.x = -s * 0.5;
+          rig.position.y = (1 - Math.abs(s)) * 0.04;
+          rig.rotation.z = s * 0.03;
+          renderer.render(scene, cam);
+          st.drawImage(renderer.domElement, bx, by + 190, bw, bh, i * bw, 0, bw, bh);
+        }
+        out[`walk_${k}`] = strip.toDataURL('image/png');
+        ship[`farmer_walk_${k}`] = strip.toDataURL('image/webp', 0.86);
+      }
+      for (const k of ['turn', 'peer', 'front']) ship[`farmer_${k}`] = webp(await img(out[`farmer_${k}`]));
+      window.SHIP = ship;
+      legL.rotation.x = legR.rotation.x = armL.rotation.x = 0; rig.position.y = 0; rig.rotation.z = 0;
+      const base = px(X0, 0, Z0), next = px(X0 + 1, 0, Z0);
+      window.META = { box: [bx, by, bw, bh], foot: base, tilePx: next[0] - base[0], W, H: 500 };
+      farmer.rotation.y = POSES.left;
+      out.farmer = shot();
+
+      // a full still, everything at once, for the mock
+      set.visible = true; cow.visible = true; cow.position.y = 0; head.rotation.y = headY0 + 0.55;
+      out.full = shot();
+      window.SHOTS = out;
+      window.READY = true;
+      // save links: each image goes in public/splash/ under the same name
+      const list = document.createElement('div');
+      list.style.cssText = 'position:fixed;left:8px;top:8px;display:grid;gap:4px;font:14px sans-serif';
+      for (const [k, v] of Object.entries(ship)) {
+        const a = document.createElement('a');
+        a.href = v;
+        a.download = `${k}.webp`;
+        a.textContent = `${k}.webp`;
+        a.style.color = '#ffd27a';
+        list.append(a);
+      }
+      document.body.append(list);
+    </script>
+  </body>
+</html>
