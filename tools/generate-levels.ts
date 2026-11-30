@@ -14,7 +14,7 @@
 // Output: src/shared/levels/generated.json (levels) + src/shared/levels/schedule.json (night -> ids)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { LAUNCH_DATE_UTC } from '../src/shared/daily';
+import { SCHEDULE_EPOCH_UTC } from '../src/shared/daily';
 import { levelStats, type LevelStats } from '../src/shared/levelStats';
 import { initState, levelPeriod, litTiles, makeLevel, step, wakeTiles } from '../src/shared/logic';
 import { solve } from '../src/shared/solver';
@@ -120,7 +120,7 @@ const TWIST_NAMES: Record<Twist, string[]> = {
 const DAY_MS = 86_400_000;
 const FOUR: readonly Twist[] = ['sleeper', 'flicker', 'sneeze', 'scarecrow'];
 function twistForNight(night: number, rnd: () => number): Twist {
-  const weekday = new Date(LAUNCH_DATE_UTC + (night - 1) * DAY_MS).getUTCDay(); // 0 Sun .. 6 Sat
+  const weekday = new Date(SCHEDULE_EPOCH_UTC + (night - 1) * DAY_MS).getUTCDay(); // 0 Sun .. 6 Sat
   switch (weekday) {
     case 1:
       return 'sleeper';
@@ -366,7 +366,7 @@ console.log(`Generating ${DAYS} nights (seed ${SEED}): ${twists.join(', ')}`);
 
 const dir = (f: string) => fileURLToPath(new URL(`../src/shared/levels/${f}`, import.meta.url));
 const json = (v: unknown) => JSON.stringify(v, null, 2).replace(/\[\s+(-?\d+),\s+(-?\d+)\s+\]/g, '[$1, $2]') + '\n';
-const isSunday = (night: number) => new Date(LAUNCH_DATE_UTC + (night - 1) * DAY_MS).getUTCDay() === 0;
+const isSunday = (night: number) => new Date(SCHEDULE_EPOCH_UTC + (night - 1) * DAY_MS).getUTCDay() === 0;
 const isLevel = (l: unknown): l is LevelDef => typeof l === 'object' && l !== null && 'id' in l && 'map' in l;
 
 if (BIG_ONLY) {

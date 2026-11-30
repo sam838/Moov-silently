@@ -6,7 +6,7 @@
 // Usage: npx tsx tools/make-cardboard.ts
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { LAUNCH_DATE_UTC } from '../src/shared/daily';
+import { SCHEDULE_EPOCH_UTC } from '../src/shared/daily';
 import { parseLevelDef } from '../src/shared/levels/index';
 import { makeLevel } from '../src/shared/logic';
 import { solve } from '../src/shared/solver';
@@ -82,7 +82,7 @@ const out: LevelDef[] = [];
 let fridays = 0;
 schedule.forEach((ids, i) => {
   const night = i + 1;
-  if (new Date(LAUNCH_DATE_UTC + (night - 1) * DAY_MS).getUTCDay() !== 5) return;
+  if (new Date(SCHEDULE_EPOCH_UTC + (night - 1) * DAY_MS).getUTCDay() !== 5) return;
   fridays++;
   const next: string[] = [];
   ids.forEach((id, k) => {

@@ -1,13 +1,14 @@
 import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
 import { context } from '@devvit/web/server';
-import { createPost } from '../core/post';
+import { ensureNightPost } from '../core/post';
 
 export const menu = new Hono();
 
 menu.post('/post-create', async (c) => {
   try {
-    const post = await createPost();
+    // Tonight's post: made now if the daily task hasn't made it yet, otherwise just opened.
+    const post = await ensureNightPost();
 
     return c.json<UiResponse>(
       {
@@ -19,7 +20,7 @@ menu.post('/post-create', async (c) => {
     console.error(`Error creating post: ${error}`);
     return c.json<UiResponse>(
       {
-        showToast: 'Failed to create post',
+        showToast: "Couldn't make tonight's post. Try again in a minute.",
       },
       400
     );

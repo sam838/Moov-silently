@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { context, reddit, redis } from '@devvit/web/server';
 import { K } from '../redisKeys';
+import { nightPostId } from '../core/post';
 import type {
   CloverState,
   ErrorResponse,
@@ -269,9 +270,11 @@ function shareText(day: number, names: string[], progress: (StageProgress | null
 }
 
 api.post('/share', async (c) => {
-  const { userId, postId } = context;
-  if (!userId || !postId) return c.json<ErrorResponse>(fail('Log in to share your night'), 401);
+  const { userId } = context;
   const today = dayNumber(Date.now());
+  // Shares go under tonight's post, even when the game was opened from an older night's post.
+  const postId = (await nightPostId(today)) ?? context.postId;
+  if (!userId || !postId) return c.json<ErrorResponse>(fail('Log in to share your night'), 401);
   try {
     const progress = await getProgress(userId, today);
     if (!progress.every((p) => p !== null)) {

@@ -21,4 +21,7 @@ export const K = {
   farmsBy: (userId: string, day: number) => `farms:by:${userId}:${day}`,
   /** Cached week's top farms (JSON, short expiry). */
   farmsTop: () => 'farms:top',
+  /** The night's post id (made once per night by the daily task), and the lock while it's being made. */
+  nightPost: (day: number) => `post:night:${day}`,
+  nightPostLock: (day: number) => `post:night:${day}:lock`,
 } as const;

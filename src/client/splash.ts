@@ -19,6 +19,17 @@ function farmPost(): { name: string; author: string } | null {
   return null;
 }
 
+/** A nightly post carries the night it was made for (older posts still open tonight's farm). */
+function postNight(): number | null {
+  try {
+    const d = context.postData;
+    if (d && typeof d.day === 'number' && Number.isInteger(d.day)) return d.day;
+  } catch {
+    /* not inside Reddit */
+  }
+  return null;
+}
+
 const farm = farmPost();
 if (farm) {
   const title = document.querySelector('.title');
@@ -27,7 +38,11 @@ if (farm) {
   if (start) start.textContent = 'Sneak in';
 } else if (tag) {
   const day = dayNumber(Date.now());
+  const was = postNight();
   const friends = planForDay(day).levels.flatMap((l) => l.friends);
   const names = friends.length > 1 ? `${friends.slice(0, -1).join(', ')} & ${friends[friends.length - 1]}` : friends[0];
-  tag.textContent = `Night ${day}: rescue ${names ?? 'your friends'}. Don't get spotted.`;
+  tag.textContent =
+    was !== null && was < day
+      ? `Night ${was} is over. Tonight is Night ${day}: it's pinned at the top, or play it right here.`
+      : `Night ${day}: rescue ${names ?? 'your friends'}. Don't get spotted.`;
 }

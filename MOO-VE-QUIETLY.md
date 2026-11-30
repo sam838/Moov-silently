@@ -423,8 +423,9 @@ export function replay(L: Level, moves: Dir[]): { won: boolean; moves: number } 
 
 ## 6. Daily content system
 
-- `dayNumber = floor((now_UTC − LAUNCH_DATE_UTC) / 1 day) + 1`. Everyone worldwide gets the same farm on the same UTC day.
-- `schedule.ts` maps day → 3 level ids. When the hand-made pool runs out, pull the top-voted player farms.
+- `dayNumber = floor((now_UTC − LAUNCH_DATE_UTC) / 1 day) + 1`. Everyone worldwide gets the same farm on the same UTC day. Night 1 = **Mon Nov 30 2026** (reset from Nov 12 on Nov 30, for the public start).
+- `schedule.json` maps schedule night → 3 level ids, built against `SCHEDULE_EPOCH_UTC` (Thu Nov 12) because twists are tied to weekdays. `scheduleNight()` in `shared/daily.ts` plays night 1 as the hand-made first night, then the schedule night on the same weekday as the live night, looping by whole weeks when it runs out. Places are by weekday too (Mon desert, Wed sea, Fri Moon, otherwise the farm). When the pool runs out, later: the top-voted player farms.
+- **A new post every night** (added Nov 30): the `daily-post` scheduler task (`devvit.json`, cron `2 0 * * *`, 00:02 UTC) calls `/internal/scheduler/daily-post`, which makes "Night N: … are locked up …", pins it and unpins last night's (`ensureNightPost` in `server/core/post.ts`; once per night, a Redis lock stops doubles). The mod menu item and the install trigger use the same function, so they open tonight's post if it's already up. Older posts still play tonight's farm; their preview says the night is over and points to the pinned post, and "Share my night" always comments under tonight's post.
 - Each day has flavor text: tonight's friend names, the farmer's silly excuse ("BBQ Sunday", "Cheese festival", "Selling cows on the internet").
 - Start screen shows **Day N**, date, friends to rescue, streak.
 - End screen shows a countdown to the next farm.

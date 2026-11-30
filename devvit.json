@@ -21,7 +21,7 @@
     "items": [
       {
         "label": "Create a Moo-ve Quietly post",
-        "description": "Post tonight's farm",
+        "description": "Post tonight's farm (or open it if it's already up)",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
@@ -30,6 +30,14 @@
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"
+  },
+  "scheduler": {
+    "tasks": {
+      "daily-post": {
+        "endpoint": "/internal/scheduler/daily-post",
+        "cron": "2 0 * * *"
+      }
+    }
   },
   "scripts": {
     "build": "vite build",
