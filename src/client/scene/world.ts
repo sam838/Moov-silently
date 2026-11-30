@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { modelCopy, modelMesh, type ModelName } from '../actors/assets';
 import type { Place } from '../../shared/types';
 import { makeBarn, makeTree } from '../actors/models';
-import { DESERT_V2, MOON_V2, OCEAN_V2, SCENERY_V2, WORLD_GROUND_Y, WORLD_LOOK } from '../look';
-import { DEFAULT_MOOD, PLACE_LOOKS } from './places';
+import { DESERT_V2, MOON_V2, NIGHT_V2, OCEAN_V2, SCENERY_V2, WORLD_GROUND_Y, WORLD_LOOK } from '../look';
+import { DEFAULT_MOOD, NIGHT_LOOKS, PLACE_LOOKS } from './places';
 
 /** Height of the meadow around the board (the world look raises it to meet the field). */
 const GROUND_Y = WORLD_LOOK ? WORLD_GROUND_Y : -0.25;
@@ -112,19 +112,17 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   // light overlays on the tiles always sit above the water.
   const waterGeo = new THREE.PlaneGeometry(90, 90, 64, 64).rotateX(-Math.PI / 2);
   const waterPos = waterGeo.getAttribute('position');
-  const water = new THREE.Mesh(
-    waterGeo,
-    // Clear, pixel-textured water: you see the sand below it (bright in the shallows, dark in the deep).
-    new THREE.MeshStandardMaterial({
-      map: WATER.texture,
-      color: 0xffffff,
-      roughness: 0.25,
-      metalness: 0.1,
-      flatShading: true,
-      transparent: true,
-      opacity: 0.76,
-    })
-  );
+  // Clear, pixel-textured water: you see the sand below it (bright in the shallows, dark in the deep).
+  const waterMat = new THREE.MeshStandardMaterial({
+    map: WATER.texture,
+    color: 0xffffff,
+    roughness: 0.25,
+    metalness: 0.1,
+    flatShading: true,
+    transparent: true,
+    opacity: 0.76,
+  });
+  const water = new THREE.Mesh(waterGeo, waterMat);
   water.position.y = WATER_Y;
   water.receiveShadow = true;
   water.visible = false;
@@ -208,8 +206,12 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     if (k === sceneryKey) return;
     sceneryKey = k;
     const look = PLACE_LOOKS[place];
-    scene.background = new THREE.Color(look.sky);
-    fog.color.setHex(look.sky);
+    const night = NIGHT_V2 ? NIGHT_LOOKS[place] : null;
+    const sky = night?.sky ?? look.sky;
+    scene.background = new THREE.Color(sky);
+    fog.color.setHex(sky);
+    renderer.toneMappingExposure = night?.exposure ?? 1.2;
+    waterMat.color.setHex(night?.water ?? 0xffffff);
     if (WORLD_LOOK) {
       // The meadow wears the same painted grass (or sand) as the field, one tile per repeat.
       groundMat.map = groundTexture(place);
@@ -222,10 +224,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     water.visible = !!look.water;
     ground.visible = !look.water;
     baseY = look.water ? WATER_Y : GROUND_Y;
-    hemi.color.setHex(look.hemiSky);
-    hemi.groundColor.setHex(look.hemiGround);
-    moon.color.setHex(look.keyLight);
-    const mood = look.mood ?? DEFAULT_MOOD;
+    hemi.color.setHex(night?.hemiSky ?? look.hemiSky);
+    hemi.groundColor.setHex(night?.hemiGround ?? look.hemiGround);
+    moon.color.setHex(night?.keyLight ?? look.keyLight);
+    const mood = night?.mood ?? look.mood ?? DEFAULT_MOOD;
     moon.intensity = mood.key;
     hemi.intensity = mood.fill;
     // A low sun throws long, hard shadows across the dust.
@@ -773,7 +775,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
           new THREE.MeshBasicMaterial({
             map: CAUSTICS.texture,
             transparent: true,
-            opacity: 0.55,
+            opacity: NIGHT_V2 ? NIGHT_LOOKS[place].caustics : 0.55,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
           })

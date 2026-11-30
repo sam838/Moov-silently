@@ -190,6 +190,9 @@ Each night happens at one place, the same for everyone (`placeForDay` in `daily.
 ### The Moon's surroundings (Nov 28)
 - The default Moon is a little lunar farm base out of the Moon films (`layoutMoon` in `scene/world.ts`, `?moon=v1` for the old scatter): greenhouse domes and habitat pods joined by tubes, a landing pad with the lander, a solar field, a comms tower, the cheese mine, a moon buggy (LRV) and science station (ALSEP), boot and rover tracks, a lone monolith and a slow harvester crawling up and down. The getaway lane behind (rover tracks, footprints) stays clear for the UFO. Models in `tools/art/moonbase.mjs` and `tools/art/moonfilm.mjs`.
 
+### Real night everywhere (Nov 30)
+- Every place is lit as night by default (`NIGHT_LOOKS` in `scene/places.ts`, `NIGHT_V2` in `look.ts`, `?night=v1` for the old bright look): a low moon with long shadows, a softer cool fill, a lower exposure, fog that starts sooner and a soft vignette, so the edges sink into the dark while the board stays readable (its overlays are unlit). Lanterns burn brighter and reach further (more again at sea, where light spreads thin on the water). The Moon is barely changed: it already looked like space.
+
 ### The desert's surroundings (Nov 24)
 - The default desert is a frontier ranch town (`layoutDesert` in `scene/world.ts`, `?desert=v1` for the old scatter): ranch house with windpump, wagon and hay yard on the left road; a saloon (painted SALOON sign), general store and water tower on the right road; the railroad and telegraph poles behind; wagon-rut roads; Joshua trees and saguaros; mesas far off. Models in `tools/art/western.mjs`.
 
@@ -494,6 +497,7 @@ Already proven in the prototype. Keep and expand:
 
 ## 10. Screens & UX
 
+0. **Post preview (splash, in the feed):** a corner of the farm rendered from our Blockbench models, played with CSS only so the feed never loads Three.js (~270 KB of WebP in `public/splash/`). A 12.5 s loop: the farmer really walks in along the path (8-frame walk cycle; his legs and free arm have their own pivots in `tools/art/models.mjs`), stops by the tall grass, peers in ("Hm?"), turns and walks off; Bessie watches him come, ducks, and peeks out again. Then the title, tonight's friends and "Start sneaking", with room to breathe. Images are made by `tools/splash/render.html` (Nov 29).
 1. **Start screen:** title, Day N, tonight's friends, farmer's excuse, streak, "Start sneaking".
 2. **First-time onboarding:** no wall of text. Stage 1 teaches with short contextual hints:
    - "Tap a glowing ring next to Bessie to move."

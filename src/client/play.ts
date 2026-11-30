@@ -42,7 +42,8 @@ import { createFx, type Fx } from './scene/fx';
 import { sfx } from './audio';
 import { buildBoard, INTRO_PROP_DELAY, introDelay, TILE_TOP, type Board } from './scene/board';
 import { WATER_Y, type World } from './scene/world';
-import { DESERT_V2, WORLD_GROUND_Y } from './look';
+import { DESERT_V2, NIGHT_V2, WORLD_GROUND_Y } from './look';
+import { NIGHT_LOOKS } from './scene/places';
 import type { Bubbles } from './ui/bubbles';
 
 export type TurnInfo = {
@@ -441,6 +442,7 @@ export class Stage {
     this.preview = opts.preview ?? false;
     this.place = opts.place ?? 'farm';
     document.body.dataset.place = this.place; // CSS: the vignette per place (black space, deep water)
+    document.body.dataset.night = NIGHT_V2 ? 'v2' : '';
     bubbles.setLift(this.place === 'sea' ? -0.35 : 0);
     this.demo = (opts.demo ?? false) || this.preview;
     this.fx = fxFor(world);
@@ -487,7 +489,7 @@ export class Stage {
       }
       const a = this.makeActor(model, pos, angleFor(face[0], face[1]));
       this.guards.push(a);
-      const light = new THREE.PointLight(g.kind === 'farmer' ? 0xffb347 : 0x9fd3ff, g.kind === 'farmer' ? 2.2 : 1.2, 3.2, 1.6);
+      const light = new THREE.PointLight(g.kind === 'farmer' ? 0xffb347 : 0x9fd3ff, g.kind === 'farmer' ? 2.2 : 1.2, NIGHT_V2 ? NIGHT_LOOKS[this.place].lantern.reach : 3.2, 1.6);
       light.position.set(0, 0.5, 0.35);
       a.obj.add(light);
       this.lanterns.push(light);
@@ -915,6 +917,7 @@ export class Stage {
       if (l) {
         l.intensity =
           (this.level.guards[i]?.kind === 'farmer' ? 2.2 : 1.2) *
+          (NIGHT_V2 ? NIGHT_LOOKS[this.place].lantern.gain : 1) *
           (0.9 + 0.1 * Math.sin(time * 13 + i)) *
           this.lanternGain *
           (this.lanternLit(i) ? 1 : 0.04);

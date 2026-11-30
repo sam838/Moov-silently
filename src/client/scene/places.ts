@@ -287,6 +287,75 @@ export const PLACE_LOOKS: Record<Place, PlaceLook> = {
   },
 };
 
+/**
+ * Real night (the default; ?night=v1 turns it off): what changes from each place's look. The moon is low, so shadows run
+ * long; the fill is weak and cool, so the land goes blue-grey; fog starts sooner, so the edges of the
+ * world sink into the dark. The board stays readable: its overlays (light, rings, hiding spots) are
+ * unlit, and the lanterns get brighter and reach further (NIGHT_LANTERN) to be the warm light on it.
+ */
+export type NightLook = {
+  mood: PlaceMood;
+  sky: number;
+  hemiSky: number;
+  hemiGround: number;
+  keyLight: number;
+  exposure: number;
+  /** At sea: the water's tint (white = the daytime turquoise) and how strong the caustics dance. */
+  water: number;
+  caustics: number;
+  /** Lanterns: how much brighter than the old look, and how far their light reaches (tiles). */
+  lantern: { gain: number; reach: number };
+};
+const LANTERN = { gain: 2.6, reach: 4.4 };
+export const NIGHT_LOOKS: Record<Place, NightLook> = {
+  farm: {
+    mood: { key: 2.1, fill: 0.9, sun: 'low', fog: [1.05, 2.35], stars: true },
+    sky: 0x0d182e,
+    hemiSky: 0x7385b8,
+    hemiGround: 0x2a2620,
+    keyLight: 0xbccaff,
+    exposure: 1.15,
+    water: 0xffffff,
+    caustics: 0.55,
+    lantern: LANTERN,
+  },
+  desert: {
+    mood: { key: 1.95, fill: 0.85, sun: 'low', fog: [1.05, 2.35], stars: true },
+    sky: 0x15122c,
+    hemiSky: 0x7f7ab8,
+    hemiGround: 0x33261f,
+    keyLight: 0xc0c4ff,
+    exposure: 1.1,
+    water: 0xffffff,
+    caustics: 0.55,
+    lantern: LANTERN,
+  },
+  // The Moon already looks like space; only a touch darker so the lanterns read the same as elsewhere.
+  moon: {
+    mood: { key: 3.0, fill: 0.42, sun: 'low', fog: [0.95, 1.75], stars: true },
+    sky: 0x010205,
+    hemiSky: 0x8a90a8,
+    hemiGround: 0x0a0a0e,
+    keyLight: 0xf2f4ff,
+    exposure: 1.1,
+    water: 0xffffff,
+    caustics: 0.55,
+    lantern: LANTERN,
+  },
+  sea: {
+    mood: { key: 2.2, fill: 0.9, sun: 'low', fog: [1.05, 2.35], stars: true },
+    sky: 0x091a2b,
+    hemiSky: 0x7896c4,
+    hemiGround: 0x12263a,
+    keyLight: 0xc2d2ff,
+    exposure: 1.1,
+    water: 0xbfd0ea,
+    caustics: 0.4,
+    // Light spreads thin on open water: the boat's lantern burns brighter to make the same warm pool.
+    lantern: { gain: 4, reach: 5.2 },
+  },
+};
+
 /** How the menu names tonight's place. */
 export const PLACE_NAMES: Record<Place, string> = {
   farm: 'on the farm',

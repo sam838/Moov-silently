@@ -2031,6 +2031,15 @@ body[data-place='sea'] .vignette {
   opacity: 1;
   background: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 45%, rgba(2, 30, 44, 0.45) 75%, rgba(2, 24, 36, 0.85) 100%);
 }
+/* Real night (the default; ?night=v1 is the old look): the world's edges sink into the dark, the middle (the board) stays clear. */
+body[data-night='v2'][data-place='farm'] .vignette,
+body[data-night='v2'][data-place='desert'] .vignette {
+  opacity: 1;
+  background: radial-gradient(ellipse 80% 74% at 50% 46%, transparent 52%, rgba(6, 10, 24, 0.28) 78%, rgba(4, 7, 18, 0.6) 100%);
+}
+body[data-night='v2'][data-place='sea'] .vignette {
+  background: radial-gradient(ellipse 80% 74% at 50% 46%, transparent 50%, rgba(4, 14, 28, 0.32) 78%, rgba(3, 10, 22, 0.65) 100%);
+}
 
 /* Caught: the farmer's camera flash (one quick white pop; skipped with reduced motion) */
 body.flash::before {

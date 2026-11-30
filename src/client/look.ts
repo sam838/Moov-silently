@@ -54,6 +54,18 @@ export const MOON_V2 = (() => {
   }
 })();
 
+/**
+ * Real night (the default): low moonlight with long shadows, a softer cool fill, the edges of the world
+ * fading into the dark, and the lanterns as the warm light on the board. ?night=v1: the old bright look.
+ */
+export const NIGHT_V2 = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('night') !== 'v1';
+  } catch {
+    return true;
+  }
+})();
+
 export const SCENERY_V2 = (() => {
   try {
     return new URLSearchParams(window.location.search).get('scenery') !== 'v1';
