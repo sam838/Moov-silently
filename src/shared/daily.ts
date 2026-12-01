@@ -26,7 +26,7 @@ export function msUntilNextDay(nowMs: number): number {
 
 // Read as "The farmer has big plans for tomorrow: ___." and "Big day tomorrow: ___!"
 const EXCUSES = [
-  'BBQ Sunday',
+  'a big BBQ',
   'a cheese festival',
   'selling cows on the internet',
   'a milkshake contest',

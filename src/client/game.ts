@@ -941,10 +941,13 @@ async function showDayCard() {
     const rank = lb?.me?.rank ?? lastRank;
     return `
     <div class="day">
+      <div class="day-main">
       <div class="day-mark">${MOON_MARK}</div>
       <h2>Night ${init.day}: the herd is free</h2>
+      <div class="day-score">
       <div class="ribbon-row">${results.map((r) => (r ? rosette(r.stars, 'small') : '<span class="rosette empty small"></span>')).join('')}</div>
       ${totalTime !== null ? `<p class="time-big">${formatTime(totalTime)}</p>` : ''}
+      </div>
       <p class="chalk-sum">${totalTime !== null ? 'Total time' : 'Night cleared'}${rank ? `, <b>#${rank}</b>${lb ? ` of ${lb.players}` : ''} tonight` : ''}${init.streak.current > 1 ? `, <b>${init.streak.current}</b> nights in a row` : ''}.${totalStars === 9 ? ' Three blue ribbons.' : ''}</p>
       ${
         streakSaved > 0
@@ -959,8 +962,13 @@ async function showDayCard() {
             : ''
       }
       ${init.herd.today > 0 ? `<p class="herd">Everyone together freed <b>${init.herd.today.toLocaleString()}</b> cows tonight.</p>` : ''}
+      </div>
+      <div class="day-side">
+      <p class="board-head">Tonight's fastest</p>
       ${rows ? `<ol class="board">${rows}${meRow}</ol>` : offline ? '<p class="fine">Playing offline, so there is no board tonight.</p>' : '<p class="fine">Chalking up the board…</p>'}
       <p class="next">New farm in <b id="cd">${countdown()}</b></p>
+      </div>
+      <div class="day-acts">
       ${
         offline
           ? ''
@@ -969,10 +977,12 @@ async function showDayCard() {
             : '<button class="btn primary big" id="share">Share my night in the comments</button><p class="fine share-help">Posts your stars and move counts, never your route.</p>'
       }
       <button class="btn ${offline || shared ? 'primary big' : 'ghost'}" id="again">Back to the farm</button>
+      </div>
     </div>`;
   };
   let latest: LeaderboardResponse | null = null;
   const mount = (root: HTMLElement) => {
+    root.classList.add('wide', 'day-wide'); // big screens: your night on the left, tonight's board on the right
     on(root, '#again', showStart);
     on(root, '#share', () => void shareNight(root));
   };
