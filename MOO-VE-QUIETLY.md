@@ -224,7 +224,7 @@ Each night happens at one place, the same for everyone (`placeForDay` in `daily.
 ### Scoring
 - Score = number of turns (waits count).
 - Stars: **3★** at or under par, **2★** up to par + 4, **1★** otherwise.
-- Daily total = sum of the 3 stages. Leaderboard ranks by fewest total moves, then earliest finish time.
+- The nightly leaderboard ranks by total time: the sum of your best time on each of the 3 stages, checked against the server's stopwatch.
 - Par is computed by the solver, never by hand.
 
 ### Golden cowbell: the daily bonus (added Nov 23)
