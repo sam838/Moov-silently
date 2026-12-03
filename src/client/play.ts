@@ -42,7 +42,7 @@ import { createFx, type Fx } from './scene/fx';
 import { sfx } from './audio';
 import { buildBoard, INTRO_PROP_DELAY, introDelay, TILE_TOP, type Board } from './scene/board';
 import { WATER_Y, type World } from './scene/world';
-import { DESERT_V2, NIGHT_V2, WORLD_GROUND_Y } from './look';
+import { BUBBLES_V2, DESERT_V2, NIGHT_V2, WORLD_GROUND_Y } from './look';
 import { NIGHT_LOOKS } from './scene/places';
 import type { Bubbles } from './ui/bubbles';
 
@@ -459,6 +459,8 @@ export class Stage {
     this.bessie = this.makeActor(bessieModel, this.demo && !this.preview ? this.hideSpot() : L.start, Math.PI);
     // World look: on wide screens the camera follows Bessie (menus and the editor keep the whole board).
     if (!this.demo) world.setFocus(this.bessie.obj);
+    // Bubbles keep off the tiles the player is about to tap.
+    if (BUBBLES_V2 && !this.demo) this.bubbles.setPath(() => this.pathAhead());
     L.pens.forEach((p, i) => {
       const a = this.makeActor(makeCow(lookFor(L.friends[i] ?? '', i)), p, 0);
       a.baseScale = ACTOR_SCALE * 0.92;
@@ -1031,6 +1033,16 @@ export class Stage {
     return MOVES.filter((d) => !step(this.level, s, dropFor(d)).invalid);
   }
 
+  /** Bessie's tile and the four around it, while the player is choosing a move. */
+  private pathAhead(): { from: THREE.Vector3; to: THREE.Vector3[] } | null {
+    if (this.mode !== 'play' && this.mode !== 'anim') return null;
+    const b = this.shown.b;
+    return {
+      from: this.board.toWorld(b),
+      to: Object.values(DIRS).map(([dr, dc]) => this.board.toWorld([b[0] + dr, b[1] + dc])),
+    };
+  }
+
   input(action: Dir): void {
     if (this.disposed || this.demo) return;
     this.lastInput = performance.now();
@@ -1067,6 +1079,7 @@ export class Stage {
       return;
     }
     const prev = cur;
+    if (BUBBLES_V2) this.bubbles.clearChatter(); // she moved: the small talk is over
     this.shown = r.state;
     this.animateTurn(prev, r.state, action, r.freedNow);
     this.goatReactions(prev, r.state, r.dropped, r.popped, r.eaten);
@@ -2058,6 +2071,7 @@ export class Stage {
     this.world.showcase(null);
     if (!this.demo) this.world.setFocus(null);
     this.bubbles.clear();
+    if (!this.demo) this.bubbles.setPath(null);
     this.world.scene.remove(this.root);
     this.board.dispose();
   }

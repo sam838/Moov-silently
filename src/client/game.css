@@ -3538,3 +3538,8 @@ body.flash::before {
     min-height: 46px;
   }
 }
+
+/* a bubble that can't get off Bessie's path goes faint, so the tile under it shows through */
+.bubble.faint:not(.out) {
+  opacity: 0.28;
+}

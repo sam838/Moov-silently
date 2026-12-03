@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { World } from '../scene/world';
 
-type Bubble = { el: HTMLDivElement; target: THREE.Object3D; height: number; until: number };
+type Bubble = { el: HTMLDivElement; target: THREE.Object3D; height: number; until: number; chatter: boolean };
 
 export type SayOptions = {
   ms?: number;
@@ -18,6 +18,13 @@ export type Bubbles = {
   clearFor: (target: THREE.Object3D) => void;
   /** Extra height for every bubble (when everyone floats, on the Moon). */
   setLift: (h: number) => void;
+  /** Ends the small talk (Bessie just moved); important lines stay. */
+  clearChatter: () => void;
+  /**
+   * Where the player is about to tap: the middle of the tile Bessie stands on and of the tiles she can
+   * step to. Bubbles keep off those tiles. null: nothing to keep clear.
+   */
+  setPath: (path: (() => { from: THREE.Vector3; to: THREE.Vector3[] } | null) | null) => void;
 };
 
 /** At most this many bubbles at once, so they never bury the characters. */
@@ -26,11 +33,14 @@ const MAX_LIVE = 2;
 const CHATTER_GAP_MS = 4500;
 /** Bubbles float this far above the speaker's origin (world units) unless told otherwise. */
 const DEFAULT_HEIGHT = 1.2;
+/** How far (px) a bubble may float up to get off Bessie's path before it goes faint instead. */
+const MAX_DODGE = 110;
 
 export function createBubbles(world: World, layer: HTMLElement): Bubbles {
   const live: Bubble[] = [];
   let lastSaid = -Infinity;
   let lift = 0;
+  let path: (() => { from: THREE.Vector3; to: THREE.Vector3[] } | null) | null = null;
   const tmp = new THREE.Vector3();
 
   const remove = (b: Bubble) => {
@@ -38,14 +48,34 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
     window.setTimeout(() => b.el.remove(), 200);
   };
 
-  type Placed = { b: Bubble; x: number; bottom: number; w: number; h: number; visible: boolean };
+  type Placed = { b: Bubble; x: number; bottom: number; base: number; w: number; h: number; visible: boolean };
   const GAP = 6;
   const overlaps = (a: Placed, c: Placed) =>
     a.x < c.x + c.w + GAP && c.x < a.x + a.w + GAP && a.bottom - a.h < c.bottom + GAP && c.bottom - c.h < a.bottom + GAP;
 
+  type Spot = { x: number; y: number; r: number };
+  const hitsSpot = (q: Placed, s: Spot) => {
+    const cx = Math.min(Math.max(s.x, q.x), q.x + q.w);
+    const cy = Math.min(Math.max(s.y, q.bottom - q.h), q.bottom + 10); // + the tail
+    return (cx - s.x) ** 2 + (cy - s.y) ** 2 < s.r * s.r;
+  };
+  /** The tiles Bessie can step to, on screen: a circle per tile, about the tile's size. */
+  const pathSpots = (): Spot[] => {
+    const p = path?.();
+    if (!p) return [];
+    const at = world.project(p.from);
+    return p.to.flatMap((v) => {
+      const s = world.project(v);
+      if (!s.visible) return [];
+      const r = 0.55 * Math.hypot(s.x - at.x, s.y - at.y);
+      return [{ x: s.x, y: s.y, r }];
+    });
+  };
+
   world.onFrame(() => {
     const now = performance.now();
     const placed: Placed[] = [];
+    const spots = live.length ? pathSpots() : [];
     for (let i = live.length - 1; i >= 0; i--) {
       const b = live[i];
       if (!b) continue;
@@ -61,7 +91,19 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
       const w = b.el.offsetWidth;
       const h = b.el.offsetHeight;
       const x = Math.min(Math.max(p.x - w / 2, 6), window.innerWidth - w - 6);
-      placed.push({ b, x, bottom: Math.max(p.y, h + 70), w, h, visible: p.visible });
+      const bottom = Math.max(p.y, h + 70);
+      placed.push({ b, x, bottom, base: bottom, w, h, visible: p.visible });
+    }
+    // Keep off Bessie's path: a bubble over a tile she can step to floats up until it clears it
+    // (a little way at most; past that it stays put and goes faint, below).
+    for (const q of placed) {
+      for (let guard = 0; guard < 4; guard++) {
+        const hit = spots.find((s) => hitsSpot(q, s));
+        if (!hit) break;
+        const want = hit.y - hit.r - 10;
+        if (q.base - want > MAX_DODGE) break;
+        q.bottom = want;
+      }
     }
     // Never let bubbles cover each other: lowest bubble keeps its spot, the ones above
     // it are lifted until they clear (a stacked conversation instead of a pile-up).
@@ -76,6 +118,7 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
       }
     }
     for (const q of placed) {
+      q.b.el.classList.toggle('faint', spots.some((s) => hitsSpot(q, s)));
       q.b.el.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.bottom)}px) translate(0, -100%)`;
       q.b.el.style.visibility = q.visible ? 'visible' : 'hidden';
     }
@@ -107,7 +150,7 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
       el.textContent = text;
       el.style.visibility = 'hidden';
       layer.appendChild(el);
-      live.push({ el, target, height: (opts.height ?? 1.0) + (DEFAULT_HEIGHT - 1.0), until: now + (opts.ms ?? 2200) });
+      live.push({ el, target, height: (opts.height ?? 1.0) + (DEFAULT_HEIGHT - 1.0), until: now + (opts.ms ?? 2200), chatter: !!opts.chatter });
     },
     clear() {
       for (const b of live.splice(0)) remove(b);
@@ -115,6 +158,18 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
     clearFor,
     setLift(h) {
       lift = h;
+    },
+    clearChatter() {
+      for (let i = live.length - 1; i >= 0; i--) {
+        const b = live[i];
+        if (b?.chatter) {
+          live.splice(i, 1);
+          remove(b);
+        }
+      }
+    },
+    setPath(p) {
+      path = p;
     },
   };
 }

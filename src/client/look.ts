@@ -66,6 +66,18 @@ export const NIGHT_V2 = (() => {
   }
 })();
 
+/**
+ * Bubbles keep out of Bessie's way (the default): a bubble over one of the tiles she can step to next
+ * floats up off it, or goes faint if it can't; small talk ends when she moves. ?bubbles=v1: the old ones.
+ */
+export const BUBBLES_V2 = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('bubbles') !== 'v1';
+  } catch {
+    return true;
+  }
+})();
+
 export const SCENERY_V2 = (() => {
   try {
     return new URLSearchParams(window.location.search).get('scenery') !== 'v1';
