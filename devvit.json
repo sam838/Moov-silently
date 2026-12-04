@@ -49,5 +49,8 @@
       "enable": true,
       "scope": "user"
     }
+  },
+  "dev": {
+    "subreddit": "moove_quitely"
   }
 }
