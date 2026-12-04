@@ -156,6 +156,11 @@ export const sfx = {
     }
   },
   /** The farmer's camera: a click-clack and a little flash whine. */
+  /** A notebook cover flapping open: a soft papery swish. */
+  flip(): void {
+    noise(0.16, { vol: 0.07, freq: 1400, q: 0.7 });
+    noise(0.06, { vol: 0.04, freq: 600, delay: 0.12 });
+  },
   shutter(): void {
     noise(0.03, { vol: 0.16, freq: 2400 });
     noise(0.04, { vol: 0.12, freq: 1600, delay: 0.07 });

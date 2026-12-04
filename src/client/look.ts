@@ -90,6 +90,18 @@ export const MOMENTS_V2 = (() => {
   }
 })();
 
+/**
+ * Caught (the default): the farmer's notebook with a spiral wire and his photo stamped; on laptops it lies open,
+ * two pages. ?caught=v1: the old single page with punched dots.
+ */
+export const CAUGHT_V2 = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('caught') !== 'v1';
+  } catch {
+    return true;
+  }
+})();
+
 export const SCENERY_V2 = (() => {
   try {
     return new URLSearchParams(window.location.search).get('scenery') !== 'v1';

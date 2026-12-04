@@ -1783,9 +1783,11 @@ export class Stage {
         window.setTimeout(() => {
           if (this.disposed) return;
           if (ufo) {
-            // step into the beam under the saucer, then float up and over onto its top deck
-            const under = r.obj.position.clone().setY(TILE_TOP);
-            this.moveActor(a, under, { hop: 0.25, dur: 380, face: r.heading });
+            // out onto the road just clear of the saucer's rim (its lights reach 8.4 px out), float straight up
+            // beside it to above the deck, then over onto her seat: never through the saucer
+            const clear = (8.4 / 16) * r.scale + 0.35;
+            const under = r.base.clone().addScaledVector(new THREE.Vector3(-out[1], 0, -out[0]), clear).setY(TILE_TOP);
+            this.moveActor(a, under, { hop: 0.25, dur: 380, face });
             window.setTimeout(() => {
               if (this.disposed) return;
               this.beaming.push({ a, t0: performance.now(), from: a.obj.position.clone(), local });

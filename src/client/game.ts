@@ -23,6 +23,7 @@ import { Stage, type GagKind, type TurnInfo } from './play';
 import { PLACE_LABELS, PLACE_NAMES } from './scene/places';
 import { createWorld } from './scene/world';
 import { createBubbles } from './ui/bubbles';
+import { CAUGHT_V2 } from './look';
 import { MOON_MARK } from './ui/mark';
 import { getPreview } from './ui/preview';
 import { bessieLook, css, isSkinId, SKINS, skinById, type Skin, type SkinId } from './skins';
@@ -33,6 +34,40 @@ const $ = <T extends HTMLElement>(id: string): T => {
   if (!el) throw new Error(`#${id} missing`);
   return el as T;
 };
+/** His pencil sketch of the suspect, ringed in red crayon. */
+const DOODLE = `<svg class="nb-doodle" viewBox="0 0 220 170" aria-hidden="true">
+    <g fill="none" stroke="#2c2620" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.85">
+      <path d="M48 68 Q50 62 60 62 L134 60 Q142 61 141 70 L140 104 Q139 110 131 110 L58 111 Q49 110 49 102 Z"/>
+      <path d="M50 70 L51 103 M60 63 L133 61" opacity="0.5"/>
+      <path d="M141 64 L170 58 Q178 58 178 66 L178 86 Q177 93 169 93 L146 92"/>
+      <path d="M150 58 L146 48 L157 56 M166 57 L172 47 L174 59"/>
+      <path d="M166 84 Q171 87 176 84" /><circle cx="160" cy="70" r="1.6" fill="#2c2620"/><circle cx="171" cy="70" r="1.6" fill="#2c2620"/>
+      <path d="M60 111 L59 136 L67 136 L68 111 M80 111 L80 137 L88 137 L88 111 M112 110 L112 137 L120 137 L120 110 M128 110 L129 136 L137 136 L136 109"/>
+      <path d="M49 72 Q36 80 38 98 Q37 103 41 104"/>
+      <path d="M72 70 Q84 66 88 76 Q86 88 74 86 Q66 80 72 70 Z M108 84 Q120 80 124 92 Q118 102 108 98 Q102 90 108 84 Z" fill="#2c2620" fill-opacity="0.75"/>
+    </g>
+    <path d="M24 78 Q20 22 112 18 Q200 16 204 82 Q206 150 110 154 Q26 156 20 96 Q19 70 44 50" fill="none" stroke="#c42424" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+  </svg>`;
+/** Muddy cloven hoofprints walking across the cover, the mud running out as she goes. */
+const HOOVES = (() => {
+  const prints = Array.from({ length: 8 }, (_, i) => {
+    const x = 110 + i * 40;
+    const y = 330 - i * 16 + (i % 2 ? 11 : -11);
+    const o = (0.8 - i * 0.06).toFixed(2);
+    return `<g transform="translate(${x} ${y}) rotate(-22)" opacity="${o}"><path d="M-8 -2.5 L8 -2.5 C8 -8 3 -11 -3 -10.5 C-7 -10 -8 -6.5 -8 -2.5 Z"/><path d="M-8 2.5 L8 2.5 C8 8 3 11 -3 10.5 C-7 10 -8 6.5 -8 2.5 Z"/></g>`;
+  }).join('');
+  return `<svg class="sb-hooves" viewBox="0 0 400 322" preserveAspectRatio="none" aria-hidden="true"><g fill="#4a3220">${prints}</g></svg>`;
+})();
+/** A pressed four-leaf clover, taped down. */
+const CLOVER_PRESSED = `<span class="sb-clover"><svg viewBox="0 0 60 70" aria-hidden="true"><path d="M30 34 Q33 52 26 68" fill="none" stroke="#4f7a3a" stroke-width="2.4" stroke-linecap="round"/><g fill="#6a9a4a" stroke="#4f7a3a" stroke-width="1.2">${[0, 90, 180, 270]
+  .map((r) => `<path transform="rotate(${r} 30 32)" d="M30 32 C24 26 16 22 16 14 C16 8 23 6 27 11 C28 6 36 6 37 12 C38 20 34 26 30 32 Z"/>`)
+  .join('')}</g></svg></span>`;
+
+/**
+ * The notebook's cover, a scrapbook: his photo of the suspect (cow-print tape), his doodle of her, a pressed
+ * clover, a sticker of himself; she walked mud across it (one print on his face) and took a bite out of it.
+ */
+const COVER_ART = `<span class="sb-photo nb-snap"><img src="splash/bessie_glance.webp" alt="" /></span><span class="sb-doodle">${DOODLE}</span>${CLOVER_PRESSED}<span class="sb-farmer nb-sticker"><img src="splash/farmer_front.webp" alt="" /></span>${HOOVES}`;
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 const starStr = (n: number, of = 3) => '★'.repeat(n) + '☆'.repeat(Math.max(0, of - n));
@@ -790,6 +825,70 @@ function showCaught(c: Caught) {
   const entry = `${found[moves % found.length] ?? found[0] ?? ''} ${saw[(moves >> 1) % saw.length] ?? saw[0] ?? ''}`;
   const minutes = String(10 + ((moves * 3) % 50)).padStart(2, '0');
   hintOnce('caught', 'Caught is fine. Undo is free, as often as you like.');
+  // The rubber stamp the farmer slams on his photo: what got you, in two words at most.
+  const stamp = c.fake
+    ? 'Cardboard'
+    : c.goat
+      ? 'Goat!'
+      : c.by === 'dog'
+        ? 'Sniffed out'
+        : c.by === 'bump'
+          ? 'Bumped'
+          : c.by === 'sleeper'
+            ? 'Woke him'
+            : c.by === 'sneeze'
+              ? 'Heard'
+              : 'Spotted';
+  const aside = c.fake
+    ? 'That grass was cardboard. Real grass is a bushy clump; fake grass is flat and stands on a stick.'
+    : c.goat
+      ? 'The Goat got you. Hay with horns is not hay, and bales next to him get eaten.'
+      : c.by === 'sleeper'
+        ? 'The dotted tiles wake the dog. Walk past them, never stop on them.'
+        : c.by === 'sneeze'
+          ? 'The pink rings show her earshot the turn before she sneezes.'
+          : c.cow === 0
+            ? 'Bessie got spotted.'
+            : 'Someone in your line got spotted. The whole herd has to stay hidden.';
+  const wire = (root: HTMLElement) => {
+    on(root, '#undo', () => {
+      hideCard();
+      stage?.undo();
+    });
+    on(root, '#restart', () => {
+      hideCard();
+      stage?.restart();
+    });
+  };
+  if (CAUGHT_V2) {
+    showCard(
+      `
+    <div class="nb-cover" aria-hidden="true"><div class="nb-front cover-scrapbook">${COVER_ART}</div><div class="nb-back"></div></div>
+    <div class="caught spread">
+      <div class="log-left">${
+        photo
+          ? `<figure class="evidence"><img src="${photo}" alt="The farmer's photo of the moment you were spotted" /><figcaption>Exhibit A</figcaption><span class="stamp" aria-hidden="true">${esc(stamp)}</span></figure>`
+          : ''
+      }</div>
+      <div class="log-right">
+        <p class="log-head">Farmer's log, 11:${minutes} pm</p>
+        <h2 class="log-entry">${esc(entry)}</h2>
+        <p class="log-aside">${aside}</p>
+        <button class="btn primary big" id="undo">Undo last move</button>
+        <button class="btn ghost" id="restart">Restart stage</button>
+      </div>
+    </div>`,
+      (root) => {
+        root.classList.add('nb-v2');
+        wire(root);
+        // the cover flapping open (laptops only: phones get the single page)
+        if (window.matchMedia('(min-width: 760px) and (orientation: landscape)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+          window.setTimeout(() => sfx.flip(), 330);
+      },
+      'notebook'
+    );
+    return;
+  }
   showCard(
     `
     <div class="caught">
