@@ -37,7 +37,15 @@ export type Fx = {
   splash: (at: THREE.Vector3, big?: boolean) => void;
   sparkle: (at: THREE.Vector3) => void;
   confetti: (at: THREE.Vector3) => void;
+  /** A little voxel heart that pops up over `at`, floats a moment and shrinks away (a reunion). */
+  heart: (at: THREE.Vector3, size?: number) => void;
 };
+
+/** The heart, one pixel per letter: x = body, o = the shine, d = the shaded underside. */
+const HEART_PIXELS = ['.xx.xx.', 'xoxxxxx', 'xxxxxxx', '.xxxxd.', '..xdd..', '...d...'];
+const HEART_COLORS: Record<string, number> = { x: 0xe8536d, o: 0xffd3da, d: 0xb83a54 };
+const HEART_PX = 0.055;
+const HEART_MS = 1350;
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -146,8 +154,56 @@ export function createFx(world: World): Fx {
     }
   });
 
+  // Reunion hearts: built from cubes like the models, turned to face the camera, popped in with an
+  // overshoot, floated up with a sway and shrunk away (shared geometry and materials: nothing to dispose).
+  const pixel = new THREE.BoxGeometry(HEART_PX, HEART_PX, HEART_PX);
+  const hearts: { g: THREE.Group; t0: number; from: THREE.Vector3; size: number; sway: number }[] = [];
+  const heart = (at: THREE.Vector3, size = 1) => {
+    const g = new THREE.Group();
+    const w = (HEART_PIXELS[0]?.length ?? 7) - 1;
+    HEART_PIXELS.forEach((row, r) => {
+      [...row].forEach((ch, c) => {
+        const color = HEART_COLORS[ch];
+        if (color === undefined) return;
+        const m = new THREE.Mesh(pixel, matFor(color));
+        m.position.set((c - w / 2) * HEART_PX, (HEART_PIXELS.length / 2 - r) * HEART_PX, 0);
+        g.add(m);
+      });
+    });
+    g.scale.setScalar(0.001);
+    g.position.copy(at);
+    world.scene.add(g);
+    hearts.push({ g, t0: performance.now(), from: at.clone(), size, sway: Math.random() * 6 });
+  };
+  const backOut = (x: number) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
+  world.onFrame(() => {
+    const now = performance.now();
+    const still = reduced();
+    for (let i = hearts.length - 1; i >= 0; i--) {
+      const h = hearts[i];
+      if (!h) continue;
+      const k = (now - h.t0) / HEART_MS;
+      if (k >= 1) {
+        world.scene.remove(h.g);
+        hearts.splice(i, 1);
+        continue;
+      }
+      // pop in (overshoot), hold, then shrink to nothing
+      const s = k < 0.2 ? backOut(k / 0.2) : k > 0.75 ? 1 - Math.pow((k - 0.75) / 0.25, 2) : 1;
+      h.g.scale.setScalar(Math.max(0.001, s * h.size));
+      h.g.position.copy(h.from);
+      if (!still) {
+        h.g.position.y += 0.5 * (1 - Math.pow(1 - k, 2));
+        h.g.position.x += Math.sin(k * 7 + h.sway) * 0.05;
+      }
+      h.g.quaternion.copy(world.camera.quaternion);
+      if (!still) h.g.rotateZ(Math.sin(k * 9 + h.sway) * 0.14);
+    }
+  });
+
   return {
     burst,
+    heart,
     dust: (at, big = false) =>
       burst(at.clone().setY(0.16), {
         count: big ? 14 : 5,

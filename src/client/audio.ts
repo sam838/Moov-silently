@@ -133,6 +133,11 @@ export const sfx = {
     tone(110, 0.12, { type: 'square', vol: 0.08, slideTo: 70 });
     noise(0.06, { vol: 0.1, freq: 300 });
   },
+  /** The farmer's puzzled "huh?": a short low note that bends up into a question. */
+  huh(): void {
+    tone(196, 0.1, { type: 'triangle', vol: 0.07, slideTo: 175 });
+    tone(185, 0.2, { type: 'triangle', vol: 0.07, delay: 0.11, slideTo: 300 });
+  },
   /** Cartoon catch gags: a splat, a slide whistle, a ghostly "wooo", a puff. */
   gag(kind: 'pancake' | 'spin' | 'ghost' | 'poof'): void {
     if (kind === 'pancake') {

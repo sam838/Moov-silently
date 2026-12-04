@@ -644,6 +644,7 @@ function turnHints(t: TurnInfo, def: LevelDef) {
   // At the gate too early: it only opens for the whole herd.
   const row = def.map.findIndex((r) => r.includes('E'));
   const atGate = row >= 0 && t.state.b[0] === row && t.state.b[1] === (def.map[row] ?? '').indexOf('E');
+  if (atGate && allFreed) return setHint(null); // out: the getaway plays with nothing in the way
   if (atGate && !allFreed) {
     const left = def.friends.filter((_, i) => !t.state.freed[i]);
     return setHint(`${listNames(left)} ${left.length > 1 ? 'are' : 'is'} still locked up. The gate opens when everyone is out.`);

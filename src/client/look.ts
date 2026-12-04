@@ -78,6 +78,18 @@ export const BUBBLES_V2 = (() => {
   }
 })();
 
+/**
+ * The little moments (the default): a freed friend and Bessie nuzzle under a heart, and after the getaway
+ * the farmer turns round to an empty field. ?moments=v1: without them.
+ */
+export const MOMENTS_V2 = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('moments') !== 'v1';
+  } catch {
+    return true;
+  }
+})();
+
 export const SCENERY_V2 = (() => {
   try {
     return new URLSearchParams(window.location.search).get('scenery') !== 'v1';

@@ -42,7 +42,7 @@ import { createFx, type Fx } from './scene/fx';
 import { sfx } from './audio';
 import { buildBoard, INTRO_PROP_DELAY, introDelay, TILE_TOP, type Board } from './scene/board';
 import { WATER_Y, type World } from './scene/world';
-import { BUBBLES_V2, DESERT_V2, NIGHT_V2, WORLD_GROUND_Y } from './look';
+import { BUBBLES_V2, DESERT_V2, MOMENTS_V2, NIGHT_V2, WORLD_GROUND_Y } from './look';
 import { NIGHT_LOOKS } from './scene/places';
 import type { Bubbles } from './ui/bubbles';
 
@@ -233,6 +233,8 @@ const easeOutBounce = (k: number) => {
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)] ?? (arr[0] as T);
 const angleFor = (dr: number, dc: number) => Math.atan2(dc, dr);
+/** How long a reunion nuzzle lasts (ms). */
+const NUZZLE_MS = 700;
 
 const LINES = {
   start: ['Lights out. Hooves soft. Go.', 'In and out. Nobody gets spotted.', 'He sleeps. We work.'],
@@ -280,6 +282,7 @@ const LINES = {
   getawayTrain: ['All aboard!', 'Next stop: anywhere but here.', 'Choo choo, farmer.'],
   getawayUfo: ['Beam us up!', 'Take me to your meadow.', 'Out of this world. Literally.'],
   getawayShip: ['All hands on deck!', 'Anchors aweigh!', 'Full sail. Quietly.'],
+  farmerHuh: ['Huh? Where did my cows go?', 'Was that... my truck?', 'Funny. I could have sworn I had cows.'],
   bell: ['Ooh. Shiny.', 'Mine now.', 'Ding. Quietly.', 'Gold. On a cow. Finally.'],
   bellWin: ['And the bell comes too.', 'Shiny AND free.', 'Ding ding. Home.'],
 };
@@ -299,6 +302,7 @@ const PLACE_LINES: Record<Place, Partial<Record<LineKey, readonly string[]>>> = 
     undo: ['That never happened, partner.', 'Back up the wagon.', 'Plan B.'],
     freed: ["Took you long enough. It's dusty in here.", 'Yeehaw! Quietly. Yeehaw quietly.', 'My hero! Is there any water?', 'I knew you would come, partner.'],
     penned: ['Psst! Over here, partner!', 'Help! Quietly!', 'Bessie? That you under all the dust?'],
+    farmerHuh: ["Rustled! In my own town!", "Well, I'll be. Clean gone.", 'Since when does that train take cows?'],
     farmerIdle: ['*yawn*', 'Mighty quiet tonight.', 'Who drank my sarsaparilla?', 'Must polish my boots.', 'Was that a tumbleweed?'],
     dogIdle: ['sniff sniff', '*wags*', 'Was that a coyote?'],
     lineIdle: ['*chews a cactus*', 'Are we there yet?', 'Sand in my hooves.', "I'm thirsty.", 'Shh!'],
@@ -318,6 +322,7 @@ const PLACE_LINES: Record<Place, Partial<Record<LineKey, readonly string[]>>> = 
     undo: ['That never happened. Time is weird up here.', 'Again. Smarter.', 'Plan B, space edition.'],
     freed: ["Took you long enough. It's freezing up here.", 'My hero! Is the Moon really cheese?', 'Finally. I can see my house from here.', 'I knew you would come. At light speed!'],
     penned: ['Psst! Over here!', 'Help! Quietly! In space nobody can hear you moo.', 'Bessie? Is that you in a helmet?'],
+    farmerHuh: ['Hey! That was a saucer full of cows!', 'Houston, I have a cow problem.', 'Where... how... in SPACE?'],
     farmerIdle: ['*yawn*', 'Did I leave the oven on? Back on Earth?', 'Quiet orbit. Lovely.', 'Who ate my space sandwich?', 'Earth looks small tonight.'],
     dogIdle: ['sniff sniff', '*wags in slow motion*', 'Was that a moon squirrel?'],
     lineIdle: ['*floats a little*', 'Are we there yet?', 'My ears are popping.', "I'm hungry. Is that cheese?", 'Shh!'],
@@ -337,6 +342,7 @@ const PLACE_LINES: Record<Place, Partial<Record<LineKey, readonly string[]>>> = 
     undo: ['That never happened. Like a wave.', 'Back to the last buoy.', 'Plan B.'],
     freed: ["Took you long enough. I'm all wrinkly.", 'My hero! Is it snack time? Not fish, please.', "Finally. I can't feel my hooves.", 'I knew you would come. Swimmingly.'],
     penned: ['Psst! Over here! Blub!', 'Help! Quietly!', 'Bessie? Is that you, all wet?'],
+    farmerHuh: ['Cows overboard! Wait. Cows ON board?', 'Was that a boat full of cows?', 'Somebody call the coast guard.'],
     farmerIdle: ['*yawn*', 'Did I leave the anchor down?', 'Calm sea. Lovely.', 'Who ate my fish sandwich?', 'Arr.'],
     dogIdle: ['sniff sniff', '*paddles*', 'Was that a seagull?'],
     lineIdle: ['*blows bubbles*', 'Are we there yet?', 'Something touched my leg.', "I'm hungry.", 'Shh!'],
@@ -400,6 +406,8 @@ export class Stage {
     lastFx: number;
   } | null = null;
   private riders: { a: Actor; local: THREE.Vector3 }[] = [];
+  /** Heads tilting in a reunion nuzzle (a freed friend and Bessie). */
+  private nuzzles: { head: THREE.Object3D; t0: number; dir: number }[] = [];
   /** Moon: cows being beamed up into the saucer (shrinking into the beam). */
   private beaming: { a: Actor; t0: number; from: THREE.Vector3; local: THREE.Vector3 }[] = [];
   private beam: THREE.Mesh | null = null;
@@ -892,6 +900,16 @@ export class Stage {
         a.tail.rotation.z = t < 0.7 ? Math.sin(t * 18) * 0.5 * (1 - t / 0.7) : 0;
       }
     }
+    // Reunion nuzzles: the head leans in, a little wiggle, and settles back exactly.
+    for (let n = this.nuzzles.length - 1; n >= 0; n--) {
+      const z = this.nuzzles[n];
+      if (!z) continue;
+      const k = (now - z.t0) / NUZZLE_MS;
+      if (k >= 1) {
+        z.head.rotation.z = 0;
+        this.nuzzles.splice(n, 1);
+      } else if (k >= 0) z.head.rotation.z = z.dir * Math.sin(Math.PI * k) * (0.28 + 0.06 * Math.sin(k * 30));
+    }
 
     // The saucer's ring of lights goes round.
     if (this.place === 'moon') {
@@ -1123,7 +1141,12 @@ export class Stage {
       this.world.addTrauma(0.25);
       sfx.moo();
       window.setTimeout(() => sfx.freed(), 250);
-      if (f) this.bubbles.say(f.obj, this.line('freed'), { ms: 3000, height: 0.95 });
+      // the heart first, then she speaks (the line would cover it)
+      const said = this.line('freed');
+      if (f && MOMENTS_V2) {
+        this.reunion(f);
+        window.setTimeout(() => !this.disposed && this.bubbles.say(f.obj, said, { ms: 2600, height: 0.95 }), 1100);
+      } else if (f) this.bubbles.say(f.obj, said, { ms: 3000, height: 0.95 });
     }
     this.events.onChange(r.state.t);
     this.events.onTurn({ action, state: r.state, freedNow: r.freedNow, inGrass, nextToDanger });
@@ -1612,6 +1635,47 @@ export class Stage {
     }, STEP_MS + HIT_STOP_MS);
   }
 
+  /** A freed friend lands next to Bessie: they nuzzle, and a heart pops up between them. Never blocks input. */
+  private reunion(f: Actor) {
+    const landed = STEP_MS * 1.5 * MOTION[this.place].dur;
+    window.setTimeout(() => {
+      if (this.disposed) return;
+      const now = performance.now();
+      for (const [a, dir] of [[f, 1], [this.bessie, -1]] as const) {
+        const head = a.obj.getObjectByName('head');
+        if (head) this.nuzzles.push({ head, t0: now + (a === f ? 0 : 90), dir });
+      }
+      const mid = f.obj.position.clone().lerp(this.bessie.obj.position, 0.5);
+      mid.y = f.obj.position.y + 0.85;
+      this.fx.heart(mid, 1.6);
+      window.setTimeout(() => !this.disposed && this.fx.heart(mid.clone().add(new THREE.Vector3(0.32, -0.18, 0)), 0.9), 200);
+    }, landed);
+  }
+
+  /** The getaway is off: the guards turn to the gate, look about, and the farmer finds an empty field. */
+  private emptyField() {
+    const { gate } = this.exitOut();
+    const fi = this.level.guards.findIndex((g) => g.kind === 'farmer');
+    this.guards.forEach((a, i) => {
+      const to = Math.atan2(gate.x - a.obj.position.x, gate.z - a.obj.position.z);
+      const at = a.obj.position.clone();
+      const look = (face: number, wait: number) =>
+        window.setTimeout(() => !this.disposed && this.moveActor(a, at, { dur: 260, hop: 0, face }), wait);
+      look(to, i * 120);
+      look(to + 0.8, 700 + i * 120);
+      look(to - 0.8, 1150 + i * 120);
+      look(to, 1600 + i * 120);
+    });
+    const farmer = this.guards[fi >= 0 ? fi : 0];
+    if (farmer) {
+      window.setTimeout(() => {
+        if (this.disposed) return;
+        sfx.huh();
+        this.bubbles.say(farmer.obj, this.line('farmerHuh'), { ms: 2600, height: 1.15 });
+      }, 450);
+    }
+  }
+
   private handleWin() {
     window.setTimeout(() => {
       if (this.disposed) return;
@@ -1749,6 +1813,7 @@ export class Stage {
       if (this.disposed) return;
       RIDES[r.kind].sound();
       this.bubbles.say(this.bessie.obj, pick(LINES[RIDE_LINES[r.kind]]), { ms: 1400 });
+      if (MOMENTS_V2 && !this.demo) this.emptyField(); // the horn wakes the farmer up to an empty field
     }, seated);
     window.setTimeout(() => {
       if (this.disposed) return;
