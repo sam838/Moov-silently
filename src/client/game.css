@@ -3096,6 +3096,13 @@ body.flash::before {
   text-underline-offset: 3px;
   text-shadow: 0 1px 4px #000;
   cursor: pointer;
+  position: relative;
+}
+/* a finger-sized tap area (about 44 px tall) around the small text links, without moving anything */
+.home-link::after {
+  content: '';
+  position: absolute;
+  inset: -14px -6px;
 }
 .home-farms-link {
   display: none; /* landscape uses the Farms corner button */

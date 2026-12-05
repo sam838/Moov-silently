@@ -42,6 +42,7 @@ export function unlockAudio(): void {
   } catch {
     ctx = null;
   }
+  startAmbience();
 }
 
 function tone(
@@ -83,6 +84,133 @@ function noise(dur: number, opts: { vol?: number; delay?: number; freq?: number;
   src.connect(f).connect(g).connect(master);
   src.start(t0);
 }
+
+// Night ambience, one per place, made in code like everything else: a soft bed of filtered noise that
+// swells slowly (wind, waves) plus sparse details (crickets, the Moon base's far-off blips). It is
+// quiet, goes through the master gain (so mute silences it) and fades between places.
+type AmbiencePlace = 'farm' | 'desert' | 'moon' | 'sea';
+let wantAmbience: AmbiencePlace | null = null;
+let ambience: { place: AmbiencePlace; stop: () => void } | null = null;
+
+/** Play this place's night sounds (null: none). Starts once audio is unlocked. */
+export function setAmbience(place: AmbiencePlace | null): void {
+  wantAmbience = place;
+  startAmbience();
+}
+
+function startAmbience(): void {
+  if (!ctx || !master) return;
+  if (ambience?.place === wantAmbience) return;
+  ambience?.stop();
+  ambience = wantAmbience ? buildAmbience(ctx, master, wantAmbience) : null;
+}
+
+function buildAmbience(c: AudioContext, dest: AudioNode, place: AmbiencePlace): { place: AmbiencePlace; stop: () => void } {
+  const out = c.createGain();
+  out.gain.setValueAtTime(0.0001, c.currentTime);
+  out.gain.exponentialRampToValueAtTime(1, c.currentTime + 2.5);
+  out.connect(dest);
+  const sources: AudioScheduledSourceNode[] = [];
+  let live = true;
+  let timer = 0;
+
+  // brown noise (soft, rumbly), with its drift removed so the loop has no click at the seam
+  const len = c.sampleRate * 4;
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const d = buf.getChannelData(0);
+  let v = 0;
+  for (let i = 0; i < len; i++) {
+    v = (v + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+    d[i] = v * 3.5;
+  }
+  const drift = (d[len - 1] ?? 0) - (d[0] ?? 0);
+  for (let i = 0; i < len; i++) d[i] = (d[i] ?? 0) - (drift * i) / len;
+
+  const bed = (type: BiquadFilterType, freq: number, vol: number, swellHz: number, swell: number) => {
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.playbackRate.value = 0.9 + Math.random() * 0.2;
+    const f = c.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = 0.7;
+    const g = c.createGain();
+    g.gain.value = vol;
+    const lfo = c.createOscillator();
+    lfo.frequency.value = swellHz;
+    const depth = c.createGain();
+    depth.gain.value = vol * swell;
+    lfo.connect(depth).connect(g.gain);
+    src.connect(f).connect(g).connect(out);
+    src.start();
+    lfo.start();
+    sources.push(src, lfo);
+  };
+  const hum = (freq: number, vol: number) => {
+    const o = c.createOscillator();
+    o.frequency.value = freq;
+    const g = c.createGain();
+    g.gain.value = vol;
+    o.connect(g).connect(out);
+    o.start();
+    sources.push(o);
+  };
+  // sparse details, at random moments
+  const every = (min: number, max: number, play: () => void) => {
+    const next = () => {
+      if (!live) return;
+      play();
+      timer = window.setTimeout(next, min + Math.random() * (max - min));
+    };
+    timer = window.setTimeout(next, min);
+  };
+
+  if (place === 'farm') {
+    bed('lowpass', 420, 0.07, 0.05, 0.6);
+    every(500, 1500, () => {
+      const f = 4300 + Math.random() * 500;
+      const n = 2 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) tone(f, 0.035, { type: 'sine', vol: 0.012, delay: i * 0.065 });
+    });
+  } else if (place === 'desert') {
+    bed('bandpass', 650, 0.16, 0.06, 0.8);
+    bed('lowpass', 250, 0.05, 0.04, 0.5);
+  } else if (place === 'sea') {
+    bed('lowpass', 700, 0.12, 0.09, 0.9);
+    bed('lowpass', 320, 0.07, 0.065, 0.7);
+  } else {
+    hum(82.4, 0.014); // a low hum a phone speaker can still play, two tones beating slowly
+    hum(165.4, 0.006);
+    every(4000, 9000, () => tone(1500, 0.08, { type: 'sine', vol: 0.01, slideTo: 1750 }));
+  }
+
+  return {
+    place,
+    stop: () => {
+      live = false;
+      window.clearTimeout(timer);
+      out.gain.setTargetAtTime(0.0001, c.currentTime, 0.3);
+      window.setTimeout(() => {
+        sources.forEach((s) => {
+          try {
+            s.stop();
+          } catch {
+            /* already stopped */
+          }
+        });
+        out.disconnect();
+      }, 1500);
+    },
+  };
+}
+
+// No sound from a hidden tab (another post, another app): suspend, and pick up again on return.
+document.addEventListener('visibilitychange', () => {
+  if (!ctx) return;
+  if (document.hidden) void ctx.suspend();
+  else void ctx.resume();
+});
 
 export const sfx = {
   /** Tiptoe + tiny cowbell jingle. */
@@ -155,12 +283,12 @@ export const sfx = {
       tone(900, 0.12, { type: 'triangle', vol: 0.05, slideTo: 1800 });
     }
   },
-  /** The farmer's camera: a click-clack and a little flash whine. */
   /** A notebook cover flapping open: a soft papery swish. */
   flip(): void {
     noise(0.16, { vol: 0.07, freq: 1400, q: 0.7 });
     noise(0.06, { vol: 0.04, freq: 600, delay: 0.12 });
   },
+  /** The farmer's camera: a click-clack and a little flash whine. */
   shutter(): void {
     noise(0.03, { vol: 0.16, freq: 2400 });
     noise(0.04, { vol: 0.12, freq: 1600, delay: 0.07 });
@@ -201,6 +329,20 @@ export const sfx = {
       tone(660, 0.3, { type: 'square', vol: 0.1, delay: 0.13 });
     }
     tone(196, 0.5, { type: 'sawtooth', vol: 0.06, delay: 0.25, slideTo: 98 });
+  },
+  /** The light passes over her in the grass: a rustle as she ducks, and two heartbeats. */
+  closeCall(): void {
+    noise(0.22, { vol: 0.07, freq: 2600, q: 0.8 });
+    noise(0.14, { vol: 0.05, freq: 1500, q: 1, delay: 0.08 });
+    tone(62, 0.13, { type: 'sine', vol: 0.2, slideTo: 48, delay: 0.12 });
+    tone(58, 0.15, { type: 'sine', vol: 0.15, slideTo: 44, delay: 0.32 });
+  },
+  /** The whole herd is out: the gate's latch clunks, the hinge creaks, a little rising chime. */
+  gate(): void {
+    noise(0.05, { vol: 0.16, freq: 700, q: 2.5 });
+    tone(150, 0.08, { type: 'square', vol: 0.05, slideTo: 110 });
+    tone(380, 0.45, { type: 'sawtooth', vol: 0.02, slideTo: 290, attack: 0.06, delay: 0.1 });
+    [659, 880, 1175].forEach((f, i) => tone(f, 0.3, { type: 'triangle', vol: 0.07, delay: 0.42 + i * 0.09 }));
   },
   freed(): void {
     tone(523, 0.12, { type: 'triangle', vol: 0.1 });

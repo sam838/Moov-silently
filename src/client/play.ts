@@ -39,7 +39,7 @@ import {
 } from './actors/models';
 import { modelCopy, type ModelName } from './actors/assets';
 import { createFx, type Fx } from './scene/fx';
-import { sfx } from './audio';
+import { setAmbience, sfx } from './audio';
 import { buildBoard, INTRO_PROP_DELAY, introDelay, TILE_TOP, type Board } from './scene/board';
 import { WATER_Y, type World } from './scene/world';
 import { BUBBLES_V2, DESERT_V2, MOMENTS_V2, NIGHT_V2, WORLD_GROUND_Y } from './look';
@@ -438,6 +438,8 @@ export class Stage {
   private root = new THREE.Group();
   private offFrame: () => void;
   private fx: Fx;
+  /** When the whole herd got out and the gate's ring popped (0: not yet, or undone). */
+  private gateAt = 0;
 
   constructor(
     private world: World,
@@ -453,6 +455,7 @@ export class Stage {
     document.body.dataset.night = NIGHT_V2 ? 'v2' : '';
     bubbles.setLift(this.place === 'sea' ? -0.35 : 0);
     this.demo = (opts.demo ?? false) || this.preview;
+    if (!this.preview) setAmbience(this.place);
     this.fx = fxFor(world);
     this.level = makeLevel(def);
     const L = this.level;
@@ -787,6 +790,7 @@ export class Stage {
     }
     this.animateBell(time, now);
     this.animateRide(time, now);
+    this.animateGate(now);
     const all = [this.bessie, ...this.popIns()];
     let animating = false;
     for (const a of all) {
@@ -1038,8 +1042,28 @@ export class Stage {
       if (rails) rails.position.y = s.freed[i] ? -0.5 : 0;
     });
     const allFreed = s.freed.every(Boolean);
+    if (!allFreed) this.gateAt = 0;
     const ring = this.board.gate.getObjectByName('ring');
-    if (ring) ring.scale.setScalar(allFreed ? 1.35 : 1);
+    if (ring && !this.gateAt) ring.scale.setScalar(allFreed ? 1.35 : 1);
+  }
+
+  /** The whole herd is out: the gate clunks open, its ring pops up big and sparkles, then keeps pulsing. */
+  private openGate() {
+    this.gateAt = performance.now();
+    sfx.gate();
+    const at = new THREE.Vector3();
+    this.board.gate.getWorldPosition(at);
+    this.fx.sparkle(at);
+    this.world.addTrauma(0.15);
+  }
+
+  private animateGate(now: number) {
+    const ring = this.gateAt ? this.board.gate.getObjectByName('ring') : undefined;
+    if (!ring) return;
+    const t = (now - this.gateAt) / 1000;
+    const pop = t < 0.45 ? 1 + 2.70158 * Math.pow(t / 0.45 - 1, 3) + 1.70158 * Math.pow(t / 0.45 - 1, 2) : 1;
+    const pulse = t < 0.45 ? 0 : 0.07 * Math.sin((t - 0.45) * 5);
+    ring.scale.setScalar(Math.max(0.001, 1 + 0.35 * pop + pulse));
   }
 
   private validDirs(s: State): MoveDir[] {
@@ -1119,6 +1143,13 @@ export class Stage {
     }
     const L = this.level;
     const inGrass = tileAt(L, r.state.b[0], r.state.b[1]) === 'T';
+    // A close call: the light has just come onto her, and only the grass hides her. She ducks; heartbeats.
+    const litNow = (st: State) => litTiles(L, st.t, lightBlockers(L, st)).has(key(st.b));
+    if (inGrass && !r.won && litNow(r.state) && !(same(cur.b, r.state.b) && litNow(cur))) {
+      const landed = Math.max(0, this.bessie.start + this.bessie.dur - performance.now());
+      this.bessie.landAt = performance.now() + landed + 40;
+      window.setTimeout(() => !this.disposed && sfx.closeCall(), landed);
+    }
     const next = litTiles(L, r.state.t + 1, lightBlockers(L, r.state));
     const nextToDanger = MOVES.some((d) => {
       const o = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] }[d];
@@ -1135,6 +1166,13 @@ export class Stage {
     }
     this.twistReactions(cur, r.state, r.pushed);
     if (r.freedNow >= 0) {
+      if (r.state.freed.every(Boolean)) {
+        window.setTimeout(() => {
+          // (not if she was caught or took it back in the meantime)
+          const s = this.history[this.history.length - 1];
+          if (!this.disposed && this.mode !== 'caught' && s?.freed.every(Boolean)) this.openGate();
+        }, 900);
+      }
       const f = this.friends[r.freedNow];
       const pen = this.level.pens[r.freedNow];
       if (pen) this.fx.sparkle(this.board.toWorld(pen));
