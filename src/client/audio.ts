@@ -1,6 +1,8 @@
 // Web Audio sound effects, generated in code (no files, no licensing).
 // Sound stays silent until the first user gesture creates the AudioContext. Mute is remembered.
 
+import { startMusic, type MusicPlace } from './music';
+
 const MUTE_KEY = 'mq:muted';
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -87,8 +89,9 @@ function noise(dur: number, opts: { vol?: number; delay?: number; freq?: number;
 
 // Night ambience, one per place, made in code like everything else: a soft bed of filtered noise that
 // swells slowly (wind, waves) plus sparse details (crickets, the Moon base's far-off blips). It is
-// quiet, goes through the master gain (so mute silences it) and fades between places.
-type AmbiencePlace = 'farm' | 'desert' | 'moon' | 'sea';
+// quiet, goes through the master gain (so mute silences it) and fades between places. Each place's
+// background tune (music.ts) plays on the same bus.
+type AmbiencePlace = MusicPlace;
 let wantAmbience: AmbiencePlace | null = null;
 let ambience: { place: AmbiencePlace; stop: () => void } | null = null;
 
@@ -185,10 +188,13 @@ function buildAmbience(c: AudioContext, dest: AudioNode, place: AmbiencePlace): 
     every(4000, 9000, () => tone(1500, 0.08, { type: 'sine', vol: 0.01, slideTo: 1750 }));
   }
 
+  const music = startMusic(c, out, place, () => muted);
+
   return {
     place,
     stop: () => {
       live = false;
+      music.stop();
       window.clearTimeout(timer);
       out.gain.setTargetAtTime(0.0001, c.currentTime, 0.3);
       window.setTimeout(() => {
