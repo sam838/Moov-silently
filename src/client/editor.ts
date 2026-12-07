@@ -36,7 +36,7 @@ const TOOLS: { id: Tool; label: string; help: string }[] = [
   { id: 'grass', label: 'Grass', help: 'Plain grass. Tap or drag to clear tiles.' },
   { id: 'pen', label: 'Pen', help: `A friend locked in a pen. Up to ${MAX_PENS} pens.` },
   { id: 'start', label: 'Bessie', help: 'Where Bessie starts. Tap a tile to move her.' },
-  { id: 'gate', label: 'Gate', help: 'The way out. Tap a tile to move it.' },
+  { id: 'gate', label: 'Gate', help: 'The way out. Tap a tile on the edge to move it.' },
   { id: 'farmer', label: 'Farmer', help: 'Tap grass to place a farmer, then drag or tap next to him to draw his walk.' },
   { id: 'dog', label: 'Dog', help: 'Tap grass to place a dog, then drag or tap next to him to draw his walk.' },
   { id: 'erase', label: 'Erase', help: 'Tap a guard to remove him, or a tile to turn it back to grass.' },
@@ -45,6 +45,8 @@ const FACES: MoveDir[] = ['down', 'left', 'up', 'right'];
 const DRAFT_KEY = 'mq:farm-draft';
 const WALK = new Set(['.', 'T']);
 const ox = (FARM_COLS - 1) / 2;
+/** On the field's outer edge, where the gate can go. */
+const onEdge = ([r, c]: RC): boolean => r === 0 || c === 0 || r === FARM_ROWS - 1 || c === FARM_COLS - 1;
 const oz = (FARM_ROWS - 1) / 2;
 const sameRC = (a: RC | undefined, b: RC) => !!a && a[0] === b[0] && a[1] === b[1];
 const adjacent = (a: RC, b: RC) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
@@ -172,6 +174,15 @@ export class Editor {
     this.farm.map[p[0]] = row.slice(0, p[1]) + ch + row.slice(p[1] + 1);
   }
 
+  /** An edge tile with fence next to it along the same edge (e.g. the gate's spot in the top fence). */
+  private inFenceLine(p: RC): boolean {
+    if (!onEdge(p)) return false;
+    const [r, c] = p;
+    const alongRow = r === 0 || r === FARM_ROWS - 1;
+    const sides: RC[] = alongRow ? [[r, c - 1], [r, c + 1]] : [[r - 1, c], [r + 1, c]];
+    return sides.some(([qr, qc]) => this.farm.map[qr]?.[qc] === '#');
+  }
+
   private guardOn(p: RC): number {
     return this.farm.guards.findIndex((g) => g.path.some((q) => sameRC(q, p)));
   }
@@ -213,9 +224,13 @@ export class Editor {
       return !dragging && this.say('A guard walks here. Erase his walk first.');
     }
     if (ch === 'P' && penCount(this.farm.map) >= MAX_PENS) return !dragging && this.say(`${MAX_PENS} pens at most. Erase one first.`);
+    if (ch === 'E' && !onEdge(p)) return !dragging && this.say('The gate goes on the edge of the field.');
     if (ch === 'S' || ch === 'E') {
-      // Only one of each: moving it leaves grass behind.
-      this.farm.map = this.farm.map.map((row) => row.replace(ch, '.'));
+      // Only one of each. Moving Bessie leaves grass behind; moving the gate out of a fence line closes the
+      // gap with fence again, so the fence doesn't end up with a hole and a stray panel behind it.
+      const r = this.farm.map.findIndex((row) => row.includes(ch));
+      const old: RC | null = r >= 0 ? [r, this.farm.map[r]?.indexOf(ch) ?? 0] : null;
+      if (old) this.setTile(old, ch === 'E' && this.inFenceLine(old) ? '#' : '.');
     }
     this.setTile(p, ch);
     return true;
