@@ -419,6 +419,8 @@ export class Stage {
   private bell: { obj: THREE.Group; base: THREE.Vector3; takenAt: number; light: THREE.PointLight } | null = null;
   private history: State[];
   private moves: Dir[] = [];
+  /** Which way Bessie and each friend faced in each state of `history` (same index), so undo turns them back too. */
+  private faces: number[][] = [];
   private mode: 'intro' | 'play' | 'anim' | 'caught' | 'won' = 'play';
   private introT0 = 0;
   private introTimes = { drop: 0, lanterns: 0, end: 0 };
@@ -1121,6 +1123,9 @@ export class Stage {
       return;
     }
     const prev = cur;
+    // Remember how everyone faces now, before this move turns them (undo puts it back).
+    this.faces.length = Math.min(this.faces.length, this.history.length);
+    this.faces[this.history.length - 1] = [this.bessie, ...this.friends].map((a) => a.obj.rotation.y);
     if (BUBBLES_V2) this.bubbles.clearChatter(); // she moved: the small talk is over
     this.shown = r.state;
     this.animateTurn(prev, r.state, action, r.freedNow);
@@ -1965,13 +1970,16 @@ export class Stage {
     this.shown = s;
     const L = this.level;
     const dur = quick ? 130 : 0;
-    this.moveActor(this.bessie, this.board.toWorld(s.b), { dur, hop: 0 });
+    // Everyone turns back to the way they faced in that state, not the way the undone move left them.
+    this.faces.length = Math.min(this.faces.length, this.history.length);
+    const faced = this.faces[this.history.length - 1];
+    this.moveActor(this.bessie, this.board.toWorld(s.b), { dur, hop: 0, face: faced?.[0] ?? null });
     this.bessie.rig.rotation.x = 0;
     this.clearCaught();
     this.friends.forEach((f, i) => {
       const k = s.order.indexOf(i);
       const at = k >= 0 ? s.line[k] : L.pens[i];
-      if (at) this.moveActor(f, this.board.toWorld(at), { dur, hop: 0 });
+      if (at) this.moveActor(f, this.board.toWorld(at), { dur, hop: 0, face: faced?.[i + 1] ?? null });
     });
     this.crowsA.forEach((a, i) => {
       const p = s.crows[i];

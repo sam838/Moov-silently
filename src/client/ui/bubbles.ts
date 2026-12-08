@@ -2,7 +2,16 @@
 import * as THREE from 'three';
 import type { World } from '../scene/world';
 
-type Bubble = { el: HTMLDivElement; target: THREE.Object3D; height: number; until: number; chatter: boolean };
+type Bubble = {
+  el: HTMLDivElement;
+  target: THREE.Object3D;
+  height: number;
+  until: number;
+  chatter: boolean;
+  /** Faint over Bessie's path, and when that last changed (it changes slowly, so it never blinks). */
+  faint: boolean;
+  faintAt: number;
+};
 
 export type SayOptions = {
   ms?: number;
@@ -35,6 +44,10 @@ const CHATTER_GAP_MS = 4500;
 const DEFAULT_HEIGHT = 1.2;
 /** How far (px) a bubble may float up to get off Bessie's path before it goes faint instead. */
 const MAX_DODGE = 110;
+/** A faint bubble must clear the path by this much more (px) before it turns solid again. */
+const FAINT_MARGIN = 14;
+/** The faint state holds at least this long once it changes, so the camera's drift can't make it blink. */
+const FAINT_HOLD_MS = 450;
 
 export function createBubbles(world: World, layer: HTMLElement): Bubbles {
   const live: Bubble[] = [];
@@ -54,10 +67,11 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
     a.x < c.x + c.w + GAP && c.x < a.x + a.w + GAP && a.bottom - a.h < c.bottom + GAP && c.bottom - c.h < a.bottom + GAP;
 
   type Spot = { x: number; y: number; r: number };
-  const hitsSpot = (q: Placed, s: Spot) => {
+  const hitsSpot = (q: Placed, s: Spot, margin = 0) => {
     const cx = Math.min(Math.max(s.x, q.x), q.x + q.w);
     const cy = Math.min(Math.max(s.y, q.bottom - q.h), q.bottom + 10); // + the tail
-    return (cx - s.x) ** 2 + (cy - s.y) ** 2 < s.r * s.r;
+    const r = s.r + margin;
+    return (cx - s.x) ** 2 + (cy - s.y) ** 2 < r * r;
   };
   /** The tiles Bessie can step to, on screen: a circle per tile, about the tile's size. */
   const pathSpots = (): Spot[] => {
@@ -118,7 +132,15 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
       }
     }
     for (const q of placed) {
-      q.b.el.classList.toggle('faint', spots.some((s) => hitsSpot(q, s)));
+      // Near the edge of a tile the answer flips as the camera drifts: change it only when it's clear
+      // (a margin to turn solid again) and not straight after the last change.
+      const b = q.b;
+      const want = spots.some((s) => hitsSpot(q, s, b.faint ? FAINT_MARGIN : 0));
+      if (want !== b.faint && now - b.faintAt > FAINT_HOLD_MS) {
+        b.faint = want;
+        b.faintAt = now;
+      }
+      b.el.classList.toggle('faint', b.faint);
       q.b.el.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.bottom)}px) translate(0, -100%)`;
       q.b.el.style.visibility = q.visible ? 'visible' : 'hidden';
     }
@@ -150,7 +172,7 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
       el.textContent = text;
       el.style.visibility = 'hidden';
       layer.appendChild(el);
-      live.push({ el, target, height: (opts.height ?? 1.0) + (DEFAULT_HEIGHT - 1.0), until: now + (opts.ms ?? 2200), chatter: !!opts.chatter });
+      live.push({ el, target, height: (opts.height ?? 1.0) + (DEFAULT_HEIGHT - 1.0), until: now + (opts.ms ?? 2200), chatter: !!opts.chatter, faint: false, faintAt: -Infinity });
     },
     clear() {
       for (const b of live.splice(0)) remove(b);
