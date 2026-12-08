@@ -4,7 +4,7 @@ A daily, turn-based 3D stealth puzzle that lives in a Reddit post. Each night Be
 
 A new night is posted every day, the same farm for everyone, with a leaderboard for the fastest herd.
 
-![The menu: tonight's farm, the cows to rescue and the three stages](docs/menu.jpg)
+![The menu: tonight's farm, the cows to rescue and the three stages](https://raw.githubusercontent.com/sam838/Moov-silently/main/docs/menu.jpg)
 
 **Play it:** [r/moove_quitely](https://www.reddit.com/r/moove_quitely/). Tonight's post is pinned at the top.
 
@@ -15,7 +15,7 @@ A new night is posted every day, the same farm for everyone, with a leaderboard 
 - **Undo:** the Undo button or Z. Undo is unlimited.
 - **Restart:** the Restart button or R.
 
-![Stage 1 on the farm: the farmer's lantern, tall grass and Lulu in her pen](docs/farm.jpg)
+![Stage 1 on the farm: the farmer's lantern, tall grass and Lulu in her pen](https://raw.githubusercontent.com/sam838/Moov-silently/main/docs/farm.jpg)
 
 The rules:
 
@@ -44,7 +44,7 @@ The rules are the same everywhere. Only the look changes, and the farmer comes a
 
 | Desert ranch (Monday) | The ocean (Wednesday) | The Moon (Friday) |
 |---|---|---|
-| ![Desert ranch](docs/desert.jpg) | ![The ocean](docs/sea.jpg) | ![The Moon](docs/moon.jpg) |
+| ![Desert ranch](https://raw.githubusercontent.com/sam838/Moov-silently/main/docs/desert.jpg) | ![The ocean](https://raw.githubusercontent.com/sam838/Moov-silently/main/docs/sea.jpg) | ![The Moon](https://raw.githubusercontent.com/sam838/Moov-silently/main/docs/moon.jpg) |
 
 Every other night is on the farm. Each place has its own scenery, its own lines for the characters, and its own getaway: a pickup truck on the farm, a steam train in the desert, a sailboat on the ocean, and a flying saucer on the Moon. Players can switch the look to any place from the menu. It changes nothing about the puzzle.
 
