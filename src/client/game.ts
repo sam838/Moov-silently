@@ -158,6 +158,13 @@ let lastTotalTime: number | null = null;
 let runStart: number | null = null;
 let runEnd: number | null = null;
 const runMs = () => (runStart === null ? 0 : (runEnd ?? performance.now()) - runStart);
+/** Stop the stopwatch on the winning move, so the escape animation isn't timed. */
+const stopClock = () => {
+  if (runStart !== null && runEnd === null) runEnd = performance.now();
+  updateHud();
+};
+/** Tonight's result, sent on the winning move (the server's stopwatch stops then too); the win card waits for it. */
+let pendingComplete: { stage: number; res: ReturnType<typeof postStageComplete> } | null = null;
 const pars: number[] = [];
 /**
  * A single level outside tonight's three: a player farm (its own post) or a test run of your own farm.
@@ -631,6 +638,7 @@ function startStage(i: number) {
   stageIdx = i;
   runStart = null;
   runEnd = null;
+  pendingComplete = null;
   const def = init.levels[i];
   if (!def) return showStart();
   setPlayUi(true);
@@ -644,6 +652,13 @@ function startStage(i: number) {
       onTurn: (t) => turnHints(t, def),
       onCaught: (c) => showCaught(c),
       onWin: (moves) => void stageWon(moves),
+      onEscape: (moves) => {
+        stopClock();
+        if (!offline) {
+          const timeMs = Math.round(runMs());
+          pendingComplete = { stage: i, res: postStageComplete({ day: init.day, stage: i, moves, timeMs, tonight: !isPast() }) };
+        }
+      },
       onChange: () => updateHud(),
       onBell: (taken) => {
         updateHud();
@@ -940,7 +955,7 @@ async function stageWon(moves: Dir[]) {
   if (solo) return soloWon(moves);
   const def = init.levels[stageIdx];
   if (!def || !stage) return;
-  runEnd = performance.now();
+  stopClock();
   const timeMs = Math.round(runMs());
   updateHud();
   const par = pars[stageIdx] ?? moves.length;
@@ -993,7 +1008,9 @@ async function stageWon(moves: Dir[]) {
   );
 
   if (offline) return;
-  const res = await postStageComplete({ day: init.day, stage: stageIdx, moves, timeMs, tonight: !isPast() });
+  const sent = pendingComplete?.stage === stageIdx ? pendingComplete.res : null;
+  pendingComplete = null;
+  const res = await (sent ?? postStageComplete({ day: init.day, stage: stageIdx, moves, timeMs, tonight: !isPast() }));
   if (!res.ok) {
     const el = document.getElementById('best');
     if (el) el.textContent = res.message;
@@ -1440,6 +1457,7 @@ function startSolo(s: Solo) {
       onTurn: (t) => turnHints(t, s.def),
       onCaught: (c) => showCaught(c),
       onWin: (moves) => void stageWon(moves),
+      onEscape: stopClock,
       onChange: () => updateHud(),
       onReady: () => {
         runStart = performance.now();
@@ -1460,7 +1478,7 @@ function startSolo(s: Solo) {
 
 function soloWon(moves: Dir[]) {
   if (!solo || !stage) return;
-  runEnd = performance.now();
+  stopClock();
   const timeMs = Math.round(runMs());
   updateHud();
   setHint(null);

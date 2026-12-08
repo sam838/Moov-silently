@@ -73,6 +73,8 @@ export type StageEvents = {
   onTurn: (info: TurnInfo) => void;
   onCaught: (c: Caught) => void;
   onWin: (moves: Dir[]) => void;
+  /** The winning move is made: the herd is out. Fires at once; onWin follows after the escape animation. */
+  onEscape?: (moves: Dir[]) => void;
   onChange: (moves: number) => void;
   /** The stage is playable (intro finished): start the stopwatch. */
   onReady?: () => void;
@@ -1144,6 +1146,7 @@ export class Stage {
     this.board.setRings(r.state.b, []);
     if (r.won) {
       this.mode = 'won';
+      this.events.onEscape?.([...this.moves]);
       this.handleWin();
     }
     const L = this.level;
