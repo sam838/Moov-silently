@@ -48,6 +48,8 @@ const MAX_DODGE = 110;
 const FAINT_MARGIN = 14;
 /** The faint state holds at least this long once it changes, so the camera's drift can't make it blink. */
 const FAINT_HOLD_MS = 450;
+/** A speaker must stand at least this far (px) inside the screen to keep a bubble. */
+const IN_EDGE = 10;
 
 export function createBubbles(world: World, layer: HTMLElement): Bubbles {
   const live: Bubble[] = [];
@@ -99,6 +101,11 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
         continue;
       }
       b.target.getWorldPosition(tmp);
+      // The speaker's feet on screen: once they've left the picture (the camera swung away for a
+      // getaway), the bubble hides instead of clinging to the screen edge and riding along with the camera.
+      const feet = world.project(tmp);
+      const onScreen =
+        feet.visible && feet.x > IN_EDGE && feet.x < window.innerWidth - IN_EDGE && feet.y > IN_EDGE && feet.y < window.innerHeight;
       tmp.y += b.height + lift;
       const p = world.project(tmp);
       // Keep bubbles fully on screen (the tail stays roughly over the speaker).
@@ -106,7 +113,7 @@ export function createBubbles(world: World, layer: HTMLElement): Bubbles {
       const h = b.el.offsetHeight;
       const x = Math.min(Math.max(p.x - w / 2, 6), window.innerWidth - w - 6);
       const bottom = Math.max(p.y, h + 70);
-      placed.push({ b, x, bottom, base: bottom, w, h, visible: p.visible });
+      placed.push({ b, x, bottom, base: bottom, w, h, visible: p.visible && onScreen });
     }
     // Keep off Bessie's path: a bubble over a tile she can step to floats up until it clears it
     // (a little way at most; past that it stays put and goes faint, below).

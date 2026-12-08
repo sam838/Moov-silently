@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { context, reddit, redis } from '@devvit/web/server';
 import { K } from '../redisKeys';
-import { nightPostId } from '../core/post';
+import { nightPostId, nightPostUrl, postNight } from '../core/post';
 import type {
   CloverState,
   ErrorResponse,
@@ -14,7 +14,7 @@ import type {
   ShopBuyResponse,
 } from '../../shared/api';
 import { isStyleId } from '../../shared/shop';
-import { dayNumber, msUntilNextDay, planForDay } from '../../shared/daily';
+import { dayNumber, msUntilNextDay, planForDay, planForNight } from '../../shared/daily';
 import { formatTime, officialTime } from '../../shared/time';
 import { ALL_ACTIONS, makeLevel, replay, starsFor } from '../../shared/logic';
 import { solve } from '../../shared/solver';
@@ -63,23 +63,28 @@ async function currentUsername(): Promise<string> {
 api.get('/init', async (c) => {
   try {
     const now = Date.now();
-    const day = dayNumber(now);
-    const plan = planForDay(day);
+    const today = dayNumber(now);
+    // A nightly post keeps its own night; once it's over it still plays, for its own leaderboard.
+    const day = postNight(today);
+    const plan = planForNight(day, today);
     const { userId } = context;
-    const [username, progress, streak, herd, farm, bells, taken, clover] = await Promise.all([
+    const [username, progress, streak, herd, farm, bells, taken, clover, tonightUrl] = await Promise.all([
       currentUsername(),
       userId ? getProgress(userId, day) : Promise.resolve(Array.from({ length: STAGES }, () => null)),
-      userId ? getStreak(userId, day) : Promise.resolve(emptyStreak),
+      userId ? getStreak(userId, today) : Promise.resolve(emptyStreak),
       getHerd(day),
       farmForPost().catch(() => null),
       userId ? bellCount(userId).catch(() => 0) : Promise.resolve(0),
       userId ? bellsTaken(userId).catch(() => 0) : Promise.resolve(0),
       userId ? getClover(userId).catch(() => emptyClover()) : Promise.resolve(emptyClover()),
+      day < today ? nightPostUrl(today).catch(() => null) : Promise.resolve(null),
     ]);
     return c.json<InitResponse>({
       type: 'init',
       username,
       day,
+      today,
+      tonightUrl,
       msUntilNextDay: msUntilNextDay(now),
       excuse: plan.excuse,
       place: plan.place,
@@ -100,6 +105,9 @@ api.get('/init', async (c) => {
 
 const isDir = (v: unknown): v is Dir => ALL_ACTIONS.some((a) => a === v);
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+/** Any night that has started: tonight, or an older night still played from its own post. */
+const isNight = (v: unknown, today: number): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= today;
 
 api.post('/stage-start', async (c) => {
   let body: unknown;
@@ -110,7 +118,7 @@ api.post('/stage-start', async (c) => {
   }
   if (!isRecord(body)) return c.json<ErrorResponse>(fail('Bad body'), 400);
   const { day, stage } = body;
-  if (day !== dayNumber(Date.now())) return c.json<ErrorResponse>(fail('A new farm has started. Reload to play it!'), 409);
+  if (!isNight(day, dayNumber(Date.now()))) return c.json<ErrorResponse>(fail('A new farm has started. Reload to play it!'), 409);
   if (typeof stage !== 'number' || !Number.isInteger(stage) || stage < 0 || stage >= STAGES) {
     return c.json<ErrorResponse>(fail('Bad stage'), 400);
   }
@@ -127,10 +135,15 @@ api.post('/stage-complete', async (c) => {
     return c.json<ErrorResponse>(fail('Bad JSON'), 400);
   }
   if (!isRecord(body)) return c.json<ErrorResponse>(fail('Bad body'), 400);
-  const { day, stage, moves, timeMs } = body;
+  const { day, stage, moves, timeMs, tonight } = body;
   const now = Date.now();
   const today = dayNumber(now);
-  if (day !== today) return c.json<ErrorResponse>(fail('A new farm has started. Reload to play it!'), 409);
+  // Opened as tonight, but the night turned over mid-run: reload, so tonight's rewards aren't spent on an old night.
+  if (!isNight(day, today) || (tonight === true && day !== today)) {
+    return c.json<ErrorResponse>(fail('A new farm has started. Reload to play it!'), 409);
+  }
+  /** An older night, played from its own post: it counts on that night's leaderboard, and nothing else. */
+  const past = day < today;
   if (typeof stage !== 'number' || !Number.isInteger(stage) || stage < 0 || stage >= STAGES) {
     return c.json<ErrorResponse>(fail('Bad stage'), 400);
   }
@@ -138,7 +151,7 @@ api.post('/stage-complete', async (c) => {
     return c.json<ErrorResponse>(fail('Bad moves'), 400);
   }
 
-  const plan = planForDay(today);
+  const plan = planForNight(day, today);
   const def = plan.levels[stage];
   if (!def) return c.json<ErrorResponse>(fail('Bad stage'), 400);
 
@@ -151,7 +164,7 @@ api.post('/stage-complete', async (c) => {
   // Official time: never faster than the server's own stopwatch (minus a little lag grace),
   // never faster than humanly possible for this many moves, never slower than the server measured.
   const clientMs = typeof timeMs === 'number' && Number.isFinite(timeMs) && timeMs >= 0 ? timeMs : null;
-  const started = userId ? await takeRun(userId, today, stage).catch(() => null) : null;
+  const started = userId ? await takeRun(userId, day, stage).catch(() => null) : null;
   let official: number | null = null;
   if (started !== null) {
     official = officialTime(now - started, clientMs, result.moves);
@@ -173,7 +186,7 @@ api.post('/stage-complete', async (c) => {
       totalTimeMs: null,
       rank: null,
       streak: emptyStreak,
-      herd: await getHerd(today),
+      herd: await getHerd(day),
       bell: result.bell,
       newBell: false,
       bells: 0,
@@ -184,19 +197,19 @@ api.post('/stage-complete', async (c) => {
   }
 
   try {
-    const { best, firstClear, newBell, clover: cloverGained } = await saveStage(userId, today, stage, mine);
-    const herd = firstClear ? await addToHerd(today, def.friends.length) : await getHerd(today);
-    const progress = await getProgress(userId, today);
+    const { best, firstClear, newBell, clover: cloverGained } = await saveStage(userId, day, stage, mine, !past);
+    const herd = firstClear && !past ? await addToHerd(day, def.friends.length) : await getHerd(day);
+    const progress = await getProgress(userId, day);
     const dayDone = progress.every((p) => p !== null);
     let totalTimeMs: number | null = null;
     let rank: number | null = null;
     let streak = await getStreak(userId, today);
     if (dayDone) {
-      streak = await bumpStreak(userId, today);
+      if (!past) streak = await bumpStreak(userId, today);
       // Ranked once every stage has an official time.
       if (progress.every((p) => p?.timeMs !== null && p?.timeMs !== undefined)) {
         totalTimeMs = progress.reduce((sum, p) => sum + (p?.timeMs ?? 0), 0);
-        rank = await submitDayTime(userId, await currentUsername(), today, totalTimeMs);
+        rank = await submitDayTime(userId, await currentUsername(), day, totalTimeMs);
       }
     }
     return c.json<StageCompleteResponse>({
@@ -246,7 +259,14 @@ const SIGN_OFFS = [
 ];
 
 /** Spoiler-free result card: times, stars and move counts per stage, never the route itself. */
-function shareText(day: number, names: string[], progress: (StageProgress | null)[], rank: number | null, streak: number) {
+function shareText(
+  day: number,
+  names: string[],
+  progress: (StageProgress | null)[],
+  rank: number | null,
+  streak: number,
+  past: boolean
+) {
   const star = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
   const rows = progress.map(
     (p, i) =>
@@ -256,7 +276,7 @@ function shareText(day: number, names: string[], progress: (StageProgress | null
   const total = timed ? formatTime(progress.reduce((s, p) => s + (p?.timeMs ?? 0), 0)) : null;
   const stars = progress.reduce((s, p) => s + (p?.stars ?? 0), 0);
   const bell = progress.some((p) => p?.bell);
-  const extra = [rank ? `#${rank} tonight` : null, streak > 1 ? `🔥 ${streak}-night streak` : null, bell ? '🔔 golden bell' : null]
+  const extra = [rank ? `#${rank}${past ? '' : ' tonight'}` : null, streak > 1 ? `🔥 ${streak}-night streak` : null, bell ? '🔔 golden bell' : null]
     .filter(Boolean)
     .join(', ');
   const signOff = stars === 9 ? 'Ghost cow. Nobody saw a thing.' : (SIGN_OFFS[day % SIGN_OFFS.length] ?? 'Moo.');
@@ -272,20 +292,29 @@ function shareText(day: number, names: string[], progress: (StageProgress | null
 api.post('/share', async (c) => {
   const { userId } = context;
   const today = dayNumber(Date.now());
-  // Shares go under tonight's post, even when the game was opened from an older night's post.
-  const postId = (await nightPostId(today)) ?? context.postId;
+  let body: unknown = null;
+  try {
+    body = await c.req.json();
+  } catch {
+    /* no night sent: tonight */
+  }
+  const asked = isRecord(body) ? body.day : undefined;
+  const day = isNight(asked, today) ? asked : today;
+  const past = day < today;
+  // Shares go under that night's own post.
+  const postId = (await nightPostId(day)) ?? context.postId;
   if (!userId || !postId) return c.json<ErrorResponse>(fail('Log in to share your night'), 401);
   try {
-    const progress = await getProgress(userId, today);
+    const progress = await getProgress(userId, day);
     if (!progress.every((p) => p !== null)) {
       return c.json<ErrorResponse>(fail('Clear all 3 stages to share your night'), 409);
     }
     // One share per player per night keeps the comments readable.
-    const claimed = await redis.set(K.shared(userId, today), '1', { nx: true, expiration: new Date(Date.now() + 2 * 86_400_000) });
+    const claimed = await redis.set(K.shared(userId, day), '1', { nx: true, expiration: new Date(Date.now() + 2 * 86_400_000) });
     if (!claimed) return c.json<ErrorResponse>(fail('You already shared tonight'), 409);
-    const [lb, streak] = await Promise.all([leaderboard(today, userId, 1), getStreak(userId, today)]);
-    const names = planForDay(today).levels.map((l) => l.name);
-    const text = shareText(today, names, progress, lb.me?.rank ?? null, streak.current);
+    const [lb, streak] = await Promise.all([leaderboard(day, userId, 1), getStreak(userId, today)]);
+    const names = planForDay(day).levels.map((l) => l.name);
+    const text = shareText(day, names, progress, lb.me?.rank ?? null, past ? 0 : streak.current, past);
     let comment;
     try {
       comment = await reddit.submitComment({ id: postId, text, runAs: 'USER' });
@@ -299,7 +328,7 @@ api.post('/share', async (c) => {
     return c.json<ShareResponse>({ type: 'share', ok: true, commentUrl: permalink, text });
   } catch (error) {
     console.error('API share error:', error);
-    await redis.del(K.shared(userId, today)).catch(() => undefined);
+    await redis.del(K.shared(userId, day)).catch(() => undefined);
     return c.json<ErrorResponse>(fail('Could not post your comment'), 500);
   }
 });

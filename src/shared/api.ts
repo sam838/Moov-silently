@@ -33,7 +33,15 @@ export type CloverState = { balance: number; owned: StyleId[] };
 export type InitResponse = {
   type: 'init';
   username: string;
+  /** The night this post plays: its own night (an old post keeps it), or tonight. */
   day: number;
+  /**
+   * Tonight's night. `day < today` means this post's night is over: it still plays for its own
+   * leaderboard, but has no golden bell, clover or streak (those are earned on tonight's post).
+   */
+  today: number;
+  /** Link to tonight's post, when this post is an older night. */
+  tonightUrl: string | null;
   msUntilNextDay: number;
   excuse: string;
   /** Where tonight happens (looks only). */
@@ -57,10 +65,23 @@ export type StageStartRequest = { day: number; stage: number };
 export type StageStartResponse = { type: 'stage-start'; ok: true };
 
 /** timeMs is the client's stopwatch; the server never accepts a time faster than it measured itself. */
-export type StageCompleteRequest = { day: number; stage: number; moves: Dir[]; timeMs: number };
+export type StageCompleteRequest = {
+  day: number;
+  stage: number;
+  moves: Dir[];
+  timeMs: number;
+  /** The game was opened as tonight's night (if the night has turned over since, the run is refused). */
+  tonight: boolean;
+};
 
 /** Nightly leaderboard: total of the best times on tonight's 3 stages, fastest first. */
-export type LeaderboardEntry = { rank: number; username: string; timeMs: number };
+export type LeaderboardEntry = {
+  rank: number;
+  username: string;
+  timeMs: number;
+  /** Stars on each of the night's stages (their fewest-moves run), shown as rosettes; 0 = not cleared. */
+  stars: number[];
+};
 
 export type StageCompleteResponse = {
   type: 'stage-complete';

@@ -15,7 +15,7 @@ import type {
   StageCompleteRequest,
   StageCompleteResponse,
 } from '../shared/api';
-import { dayNumber, msUntilNextDay, planForDay } from '../shared/daily';
+import { dayNumber, msUntilNextDay, planForNight } from '../shared/daily';
 import { blankFarm, farmLevel } from '../shared/farms';
 import { levelById } from '../shared/levels';
 import { makeLevel } from '../shared/logic';
@@ -57,7 +57,10 @@ export async function fetchInit(): Promise<{ data: InitResponse; offline: boolea
   const param = new URLSearchParams(window.location.search).get('night');
   const forced = Number(param);
   const day = Number.isInteger(forced) && forced >= 1 ? forced : dayNumber(now);
-  const plan = planForDay(day);
+  // ?today=N with ?night=M previews night M's post after it's over (its bell gone).
+  const later = Number(new URLSearchParams(window.location.search).get('today'));
+  const today = Number.isInteger(later) && later > day ? later : day;
+  const plan = planForNight(day, today);
   // ?night=goat previews the Goat night prototype.
   const goat = ['goat-1', 'goat-2', 'goat-3'].map(levelById).filter((l): l is LevelDef => !!l);
   if (param === 'goat' && goat.length === 3) plan.levels = goat;
@@ -70,6 +73,8 @@ export async function fetchInit(): Promise<{ data: InitResponse; offline: boolea
       type: 'init',
       username: 'friend',
       day,
+      today,
+      tonightUrl: null,
       msUntilNextDay: msUntilNextDay(now),
       excuse: plan.excuse,
       place: plan.place,

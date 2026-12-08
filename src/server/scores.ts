@@ -34,18 +34,20 @@ export async function bellCount(userId: string): Promise<number> {
 
 /**
  * Saves a cleared run. Fewest moves (ribbons) and fastest time (leaderboard) are kept separately,
- * so a speedy run with extra moves can still improve your time.
+ * so a speedy run with extra moves can still improve your time. `rewards` is off on a night that is
+ * over (played from its old post): the run still counts, but earns no golden bell or clover.
  */
 export async function saveStage(
   userId: string,
   day: number,
   stage: number,
-  result: StageProgress
+  result: StageProgress,
+  rewards = true
 ): Promise<{ best: StageProgress; firstClear: boolean; newBell: boolean; clover: number }> {
   const key = K.progress(userId, day);
   const h = await redis.hGetAll(key);
   const hadBell = h[`s${stage}:bell`] === '1';
-  const newBell = result.bell && !hadBell;
+  const newBell = rewards && result.bell && !hadBell;
   const prevMoves = toInt(h[`s${stage}:moves`], -1);
   const prevTime = toInt(h[`s${stage}:time`], -1);
   const update: Record<string, string> = {};
@@ -72,12 +74,14 @@ export async function saveStage(
   }
   // Clover, once per stage per night for each of: clearing it, its first 3 stars, its golden bell.
   const prevStars = prevMoves < 0 ? 0 : toInt(h[`s${stage}:stars`], 1);
-  const clover = cloverFor(
-    { cleared: prevMoves >= 0, threeStars: prevStars >= 3, bell: hadBell },
-    { cleared: true, threeStars: stars >= 3, bell: hadBell || result.bell }
-  );
+  const clover = !rewards
+    ? 0
+    : cloverFor(
+        { cleared: prevMoves >= 0, threeStars: prevStars >= 3, bell: hadBell },
+        { cleared: true, threeStars: stars >= 3, bell: hadBell || result.bell }
+      );
   if (clover > 0) await addClover(userId, clover);
-  return { best: { moves, stars, timeMs, bell: hadBell || result.bell }, firstClear: prevMoves < 0, newBell, clover };
+  return { best: { moves, stars, timeMs, bell: hadBell || newBell }, firstClear: prevMoves < 0, newBell, clover };
 }
 
 // ---------- clover and the shop ----------
@@ -189,19 +193,34 @@ export async function submitDayTime(userId: string, username: string, day: numbe
   return rank === undefined ? null : rank + 1;
 }
 
+/** A player's stars on each of the night's stages (0 where not cleared), for the rosettes on the board. */
+async function nightStars(userId: string, day: number, stages = STAGES): Promise<number[]> {
+  const h = await redis.hGetAll(K.progress(userId, day));
+  return Array.from({ length: stages }, (_, i) => (toInt(h[`s${i}:moves`], -1) < 0 ? 0 : toInt(h[`s${i}:stars`], 1)));
+}
+
 export async function leaderboard(day: number, userId: string | undefined, limit = 10): Promise<LeaderboardResponse> {
   const key = K.leaderboard(day);
   const [rows, players] = await Promise.all([redis.zRange(key, 0, limit - 1, { by: 'rank' }), redis.zCard(key)]);
-  const names = await Promise.all(rows.map((r) => redis.hGet(K.usernames(), r.member)));
-  const top: LeaderboardEntry[] = rows.map((r, i) => ({ rank: i + 1, username: names[i] ?? 'a cow', timeMs: r.score }));
+  const [names, stars] = await Promise.all([
+    Promise.all(rows.map((r) => redis.hGet(K.usernames(), r.member))),
+    Promise.all(rows.map((r) => nightStars(r.member, day))),
+  ]);
+  const top: LeaderboardEntry[] = rows.map((r, i) => ({
+    rank: i + 1,
+    username: names[i] ?? 'a cow',
+    timeMs: r.score,
+    stars: stars[i] ?? [],
+  }));
   let me: LeaderboardEntry | null = null;
   if (userId) {
-    const [rank, score, name] = await Promise.all([
+    const [rank, score, name, mine] = await Promise.all([
       redis.zRank(key, userId),
       redis.zScore(key, userId),
       redis.hGet(K.usernames(), userId),
+      nightStars(userId, day),
     ]);
-    if (rank !== undefined && score !== undefined) me = { rank: rank + 1, username: name ?? 'you', timeMs: score };
+    if (rank !== undefined && score !== undefined) me = { rank: rank + 1, username: name ?? 'you', timeMs: score, stars: mine };
   }
   return { type: 'leaderboard', day, top, me, players };
 }

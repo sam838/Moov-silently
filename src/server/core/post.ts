@@ -62,6 +62,24 @@ export async function ensureNightPost(day: number = dayNumber(Date.now())): Prom
   return { id: post.id, created: true };
 }
 
+/** The night this post was made for (a nightly post keeps its own night); today for any other post. */
+export function postNight(today: number): number {
+  const d = context.postData?.day;
+  return typeof d === 'number' && Number.isInteger(d) && d >= 1 && d <= today ? d : today;
+}
+
+/** Link to a night's post, if it has been made. */
+export async function nightPostUrl(day: number): Promise<string | null> {
+  const id = await nightPostId(day);
+  if (!id) return null;
+  try {
+    const post = await reddit.getPostById(id);
+    return post.permalink ? `https://www.reddit.com${post.permalink}` : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A night's post id, if it has been made. */
 export async function nightPostId(day: number): Promise<T3 | null> {
   const id = await redis.get(K.nightPost(day));

@@ -586,6 +586,27 @@ svg {
 .rosette.small {
   font-size: 4.6px;
 }
+/* on the leaderboard: three little rosettes per player, colour only (too small for the 1st/2nd/3rd) */
+.rosette.tiny {
+  font-size: 1.55px;
+}
+.rosette.tiny .face b {
+  display: none;
+}
+.rosette.tiny .petals {
+  box-shadow: none;
+}
+.rosette.empty.tiny {
+  border-width: 1.2em;
+}
+.board .rb {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 2px;
+  flex: none;
+  align-self: center;
+  height: 19px;
+}
 .rosette .petals {
   position: absolute;
   left: 0.5em;

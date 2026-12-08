@@ -74,3 +74,16 @@ export function planForDay(day: number): DayPlan {
   const excuse = EXCUSES[mod(day - 1, EXCUSES.length)] ?? EXCUSES[0]!;
   return { day, levels, excuse, place: placeForDay(day) };
 }
+
+/**
+ * The plan a night's own post plays. A night that is over keeps its farms and its leaderboard, but its
+ * golden bell is gone: bells, clover and streaks are only earned on tonight's night.
+ */
+export function planForNight(day: number, today: number): DayPlan {
+  const plan = planForDay(day);
+  if (day >= today) return plan;
+  return { ...plan, levels: plan.levels.map(({ bell: _gone, ...rest }) => rest) };
+}
+
+/** The UTC date a night was played on (night 1 = launch day). */
+export const nightDateMs = (day: number): number => LAUNCH_DATE_UTC + (day - 1) * DAY_MS;

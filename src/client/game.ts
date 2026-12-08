@@ -5,6 +5,7 @@ import { makeLevel, starsFor } from '../shared/logic';
 import { search, solve } from '../shared/solver';
 import { isPlace, type Caught, type Dir, type LevelDef, type Place, type Twist } from '../shared/types';
 import { formatTime } from '../shared/time';
+import { nightDateMs } from '../shared/daily';
 import {
   fetchInit,
   fetchLeaderboard,
@@ -76,7 +77,7 @@ const listNames = (names: string[]) =>
 
 const PRIZE = { 3: '1st', 2: '2nd', 1: '3rd' } as const;
 /** County-fair rosette: 3 stars = blue 1st prize, 2 = red 2nd, 1 = white 3rd. */
-const rosette = (stars: number, size: 'big' | 'small' = 'big') => {
+const rosette = (stars: number, size: 'big' | 'small' | 'tiny' = 'big') => {
   const n = stars >= 3 ? 3 : stars === 2 ? 2 : 1;
   return `<span class="rosette r${n} ${size}" role="img" aria-label="${n} of 3 stars, ${PRIZE[n]} prize">
     <span class="tail tl"></span><span class="tail tr"></span>
@@ -328,8 +329,13 @@ function countdown(): string {
   return `${h}h ${m}m`;
 }
 
+/** This post's night is over (an old night's post): it plays for its own leaderboard only. */
+const isPast = () => init.day < init.today;
+/** "Tonight's", or "Night 3's" on an old night's post. */
+const nightsOwn = () => (isPast() ? `Night ${init.day}'s` : "Tonight's");
+
 function dateLabel(): string {
-  return new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return new Date(nightDateMs(init.day)).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 // ---------- main menu ----------
@@ -378,11 +384,12 @@ function showStart() {
   // Short status notes under the date (signed-in players only have any).
   const status: string[] = [];
   const { current, missed } = init.streak;
-  if (current > 0 && missed === 0) status.push(`<span>${current} nights in a row</span>`);
+  if (isPast()) status.push(`<span>This night is over, but its leaderboard is open. Clover and bells are on tonight's post.</span>`);
+  else if (current > 0 && missed === 0) status.push(`<span>${current} nights in a row</span>`);
   else if (current > 0 && init.bells >= missed) status.push(`<span>${current}-night streak safe: ${missed === 1 ? 'a bell covers' : 'bells cover'} the gap</span>`);
   else if (current > 0) status.push(`<span class="at-risk">${current}-night streak at risk: take tonight's golden bell</span>`);
   if (init.bells > 0) status.push(`<span class="bells">${BELL_ICON}${init.bells}</span>`);
-  if (init.herd.today > 0) status.push(`<span>${init.herd.today.toLocaleString()} cows freed tonight</span>`);
+  if (init.herd.today > 0 && !isPast()) status.push(`<span>${init.herd.today.toLocaleString()} cows freed tonight</span>`);
   const label = allDone ? 'Play again' : firstOpen > 0 ? `Continue: stage ${firstOpen + 1}` : 'Start sneaking';
   const place = scenePlace(init.place);
   const shopDot = canBuySomething() ? '<i class="chip-dot" aria-hidden="true"></i>' : '';
@@ -402,7 +409,7 @@ function showStart() {
       <p class="home-mission">${esc(listNames(friends))} ${friends.length > 1 ? 'are' : 'is'} locked up. <b>Get ${friends.length > 1 ? 'them' : 'her'} out. Quietly.</b></p>
       ${
         tonightsTwist
-          ? `<p class="home-note">Tonight's twist: <b>${esc(tonightsTwist.name)}</b>. ${esc(tonightsTwist.rule)}</p>`
+          ? `<p class="home-note">${nightsOwn()} twist: <b>${esc(tonightsTwist.name)}</b>. ${esc(tonightsTwist.rule)}</p>`
           : `<p class="home-note plans">The farmer's plans for tomorrow: <b>${esc(init.excuse)}</b>. Not on our watch.</p>`
       }
       </div>
@@ -413,7 +420,8 @@ function showStart() {
         ${sceneIcon('scene-btn')}
       </div>
       <p class="home-links">
-        ${allDone ? `<button class="home-link" id="results">See tonight's results</button>` : ''}
+        ${isPast() && init.tonightUrl ? `<button class="home-link" id="tonight">Play tonight: Night ${init.today}</button>` : ''}
+        ${allDone ? `<button class="home-link" id="results">See ${isPast() ? "this night's" : "tonight's"} results</button>` : ''}
         <button class="home-link home-howto-link" id="howto">How to play</button>
         <button class="home-link home-farms-link" id="farms">Player farms · build your own</button>
         ${offline ? "<span class=\"home-off\">Playing offline: scores won't be saved.</span>" : ''}
@@ -437,6 +445,9 @@ function showStart() {
   });
   for (const id of ['#howto', '#howto-c']) on(menu, id, () => showHowto(false, home));
   on(menu, '#results', () => void showDayCard());
+  on(menu, '#tonight', () => {
+    if (init.tonightUrl) void goTo(init.tonightUrl);
+  });
   for (const id of ['#shop-btn', '#shop-btn-c']) on(menu, id, openShop);
   for (const id of ['#scene-btn', '#scene-btn-c']) on(menu, id, () => showScenePicker(init.place));
   for (const id of ['#farms', '#farms-c']) on(menu, id, showFarmsCard);
@@ -946,7 +957,7 @@ async function stageWon(moves: Dir[]) {
   if (stageIdx === 0) storage.set(ONBOARD_KEY, '1');
   setHint(null);
   const isLast = stageIdx >= init.levels.length - 1;
-  const nextLabel = isLast ? "Tonight's results" : `Next: ${init.levels[stageIdx + 1]?.name ?? 'stage'}`;
+  const nextLabel = isLast ? `${nightsOwn()} results` : `Next: ${init.levels[stageIdx + 1]?.name ?? 'stage'}`;
   showCard(
     `
     <div class="clear">
@@ -982,7 +993,7 @@ async function stageWon(moves: Dir[]) {
   );
 
   if (offline) return;
-  const res = await postStageComplete({ day: init.day, stage: stageIdx, moves, timeMs });
+  const res = await postStageComplete({ day: init.day, stage: stageIdx, moves, timeMs, tonight: !isPast() });
   if (!res.ok) {
     const el = document.getElementById('best');
     if (el) el.textContent = res.message;
@@ -1024,19 +1035,22 @@ async function showDayCard() {
   const allTimed = done.length === init.levels.length && done.every((r) => r.timeMs !== null);
   const totalTime = lastTotalTime ?? (allTimed ? done.reduce((s, r) => s + (r.timeMs ?? 0), 0) : null);
   const render = (lb: LeaderboardResponse | null) => {
+    // Each player's three rosettes (one per stage) next to their time.
+    const ribs = (stars: number[]) =>
+      `<span class="rb">${stars.map((s) => (s > 0 ? rosette(s, 'tiny') : '<span class="rosette empty tiny"></span>')).join('')}</span>`;
     const rows = lb
       ? lb.top
           .map(
             (e) =>
               `<li class="${lb.me && e.rank === lb.me.rank ? 'me' : ''}"><span class="rk">${e.rank}</span><span class="nm">${esc(
                 e.username
-              )}</span><span class="mv">${formatTime(e.timeMs)}</span></li>`
+              )}</span>${ribs(e.stars)}<span class="mv">${formatTime(e.timeMs)}</span></li>`
           )
           .join('')
       : '';
     const meRow =
       lb && lb.me && lb.me.rank > lb.top.length
-        ? `<li class="me gap"><span class="rk">${lb.me.rank}</span><span class="nm">you</span><span class="mv">${formatTime(lb.me.timeMs)}</span></li>`
+        ? `<li class="me gap"><span class="rk">${lb.me.rank}</span><span class="nm">you</span>${ribs(lb.me.stars)}<span class="mv">${formatTime(lb.me.timeMs)}</span></li>`
         : '';
     const rank = lb?.me?.rank ?? lastRank;
     return `
@@ -1048,7 +1062,7 @@ async function showDayCard() {
       <div class="ribbon-row">${results.map((r) => (r ? rosette(r.stars, 'small') : '<span class="rosette empty small"></span>')).join('')}</div>
       ${totalTime !== null ? `<p class="time-big">${formatTime(totalTime)}</p>` : ''}
       </div>
-      <p class="chalk-sum">${totalTime !== null ? 'Total time' : 'Night cleared'}${rank ? `, <b>#${rank}</b>${lb ? ` of ${lb.players}` : ''} tonight` : ''}${init.streak.current > 1 ? `, <b>${init.streak.current}</b> nights in a row` : ''}.${totalStars === 9 ? ' Three blue ribbons.' : ''}</p>
+      <p class="chalk-sum">${totalTime !== null ? 'Total time' : 'Night cleared'}${rank ? `, <b>#${rank}</b>${lb ? ` of ${lb.players}` : ''}${isPast() ? '' : ' tonight'}` : ''}${init.streak.current > 1 && !isPast() ? `, <b>${init.streak.current}</b> nights in a row` : ''}.${totalStars === 9 ? ' Three blue ribbons.' : ''}</p>
       ${
         streakSaved > 0
           ? `<p class="bell-won">${BELL_ICON}<b>${streakSaved === 1 ? 'A golden bell' : `${streakSaved} golden bells`} saved your streak.</b></p>`
@@ -1061,12 +1075,18 @@ async function showDayCard() {
             ? `<p class="bell-miss">${BELL_ICON}The golden bell is still on stage ${bellStage() + 1}.</p>`
             : ''
       }
-      ${init.herd.today > 0 ? `<p class="herd">Everyone together freed <b>${init.herd.today.toLocaleString()}</b> cows tonight.</p>` : ''}
+      ${init.herd.today > 0 ? `<p class="herd">Everyone together freed <b>${init.herd.today.toLocaleString()}</b> cows ${isPast() ? 'that night' : 'tonight'}.</p>` : ''}
       </div>
       <div class="day-side">
-      <p class="board-head">Tonight's fastest</p>
+      <p class="board-head">${nightsOwn()} fastest</p>
       ${rows ? `<ol class="board">${rows}${meRow}</ol>` : offline ? '<p class="fine">Playing offline, so there is no board tonight.</p>' : '<p class="fine">Chalking up the board…</p>'}
-      <p class="next">New farm in <b id="cd">${countdown()}</b></p>
+      ${
+        isPast()
+          ? init.tonightUrl
+            ? `<button class="btn ghost" id="tonight">Play tonight: Night ${init.today}</button>`
+            : `<p class="next">Tonight is Night ${init.today}: it's pinned at the top.</p>`
+          : `<p class="next">New farm in <b id="cd">${countdown()}</b></p>`
+      }
       </div>
       <div class="day-acts">
       ${
@@ -1084,6 +1104,9 @@ async function showDayCard() {
   const mount = (root: HTMLElement) => {
     root.classList.add('wide', 'day-wide'); // big screens: your night on the left, tonight's board on the right
     on(root, '#again', showStart);
+    on(root, '#tonight', () => {
+      if (init.tonightUrl) void goTo(init.tonightUrl);
+    });
     on(root, '#share', () => void shareNight(root));
   };
   const shareNight = async (root: HTMLElement) => {
