@@ -3569,7 +3569,7 @@ body.flash::before {
 
 /* a bubble that can't get off Bessie's path goes faint, so the tile under it shows through */
 .bubble.faint:not(.out) {
-  opacity: 0.28;
+  opacity: 0.5;
 }
 
 /* ---------- caught (the default; ?caught=v1 is the old page): the farmer's notebook with a real spiral wire, his photo stamped ---------- */
